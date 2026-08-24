@@ -598,6 +598,21 @@ async def xtrix_autosync_status(session_id: str):
     return xtrix.sync_manager.status(session_id)
 
 
+@api.get("/xtrix/realtime")
+async def xtrix_realtime_status():
+    return await xtrix.realtime_status()
+
+
+@api.post("/xtrix/realtime")
+async def xtrix_realtime(body: dict = Body(...)):
+    try:
+        return await xtrix.set_realtime(bool(body.get("enabled")),
+                                        interval=int(body.get("interval", 10)),
+                                        session_id=body.get("session_id"))
+    except Exception as e:
+        raise HTTPException(400, str(e))
+
+
 # ---------------- Crypto & integrity (LEGAL: hashing / chain-of-custody) ----------------
 @api.post("/crypto/hash")
 async def crypto_hash(body: dict = Body(...)):
@@ -682,6 +697,14 @@ app.add_middleware(
     allow_origins=os.environ.get('CORS_ORIGINS', '*').split(','),
     allow_methods=["*"], allow_headers=["*"],
 )
+
+
+@app.on_event("startup")
+async def resume_realtime_sync():
+    try:
+        await xtrix.resume_on_startup()
+    except Exception as e:
+        logger.warning("Reprise auto-sync S XTRIX impossible: %s", e)
 
 
 @app.on_event("shutdown")

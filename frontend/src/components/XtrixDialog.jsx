@@ -5,11 +5,93 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, Dialog
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { CloudArrowDown, PlugsConnected, Plugs, CheckCircle } from "@phosphor-icons/react";
+import { Switch } from "@/components/ui/switch";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { CloudArrowDown, PlugsConnected, Plugs, CheckCircle, Lightning } from "@phosphor-icons/react";
 import { fmtDate } from "@/lib/format";
 import { toast } from "sonner";
 
 const DEFAULT_URL = "https://mobile-security-scan-5.preview.emergentagent.com";
+const INTERVALS = [5, 10, 15, 30, 60];
+
+function RealtimeModule() {
+  const qc = useQueryClient();
+  const { data: rt } = useQuery({
+    queryKey: ["xtrix-realtime"], queryFn: api.xtrixRealtimeStatus, refetchInterval: 4000,
+  });
+  const { data: sessions = [] } = useQuery({ queryKey: ["sessions"], queryFn: api.listSessions });
+  const [interval_, setIntervalV] = useState(10);
+  const [target, setTarget] = useState("");
+
+  useEffect(() => {
+    if (rt?.interval) setIntervalV(rt.interval);
+    if (rt?.session_id) setTarget(rt.session_id);
+  }, [rt?.interval, rt?.session_id]);
+
+  const enabled = !!rt?.enabled;
+  const running = !!rt?.running;
+
+  const mut = useMutation({
+    mutationFn: (payload) => api.xtrixRealtime(payload),
+    onSuccess: (s) => {
+      qc.invalidateQueries({ queryKey: ["xtrix-realtime"] });
+      qc.invalidateQueries({ queryKey: ["sessions"] });
+      toast[s.enabled ? "success" : "info"](s.enabled
+        ? `Temps réel activé (toutes les ${s.interval}s → ${s.session_name || "session dédiée"})`
+        : "Synchronisation temps réel arrêtée");
+    },
+    onError: (e) => toast.error(e?.response?.data?.detail || "Action temps réel impossible"),
+  });
+
+  const toggle = (v) => mut.mutate({ enabled: v, interval: interval_, session_id: sidVal() });
+  const applyInterval = (v) => { const n = parseInt(v); setIntervalV(n); if (enabled) mut.mutate({ enabled: true, interval: n, session_id: sidVal() }); };
+  const applyTarget = (v) => { setTarget(v); if (enabled) mut.mutate({ enabled: true, interval: interval_, session_id: (v && v !== "__auto__") ? v : null }); };
+  function sidVal() { return (target && target !== "__auto__") ? target : null; }
+
+  return (
+    <div className="rounded-sm border border-border bg-surface-elevated p-3 space-y-3" data-testid="xtrix-realtime-module">
+      <div className="flex items-center gap-2">
+        <Lightning size={16} weight="fill" className={running ? "text-signal-active" : "text-muted-foreground"} />
+        <span className="text-xs font-medium flex-1">Synchronisation temps réel</span>
+        {running && <span className="flex items-center gap-1 text-[10px] mono text-signal-active"><span className="w-1.5 h-1.5 rounded-full bg-signal-active animate-pulse-dot" /> LIVE</span>}
+        <Switch checked={enabled} onCheckedChange={toggle} data-testid="xtrix-realtime-switch" />
+      </div>
+
+      <div className="grid grid-cols-2 gap-2">
+        <div className="space-y-1">
+          <Label className="text-[10px] text-muted-foreground">Intervalle</Label>
+          <Select value={String(interval_)} onValueChange={applyInterval}>
+            <SelectTrigger data-testid="xtrix-realtime-interval" className="h-8 bg-surface border-border rounded-sm text-xs">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent className="bg-surface-elevated border-border">
+              {INTERVALS.map((s) => <SelectItem key={s} value={String(s)}>{s} secondes</SelectItem>)}
+            </SelectContent>
+          </Select>
+        </div>
+        <div className="space-y-1">
+          <Label className="text-[10px] text-muted-foreground">Session cible</Label>
+          <Select value={target} onValueChange={applyTarget}>
+            <SelectTrigger data-testid="xtrix-realtime-target" className="h-8 bg-surface border-border rounded-sm text-xs">
+              <SelectValue placeholder="Session dédiée (auto)" />
+            </SelectTrigger>
+            <SelectContent className="bg-surface-elevated border-border">
+              <SelectItem value="__auto__">Session dédiée (auto)</SelectItem>
+              {sessions.map((s) => <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>)}
+            </SelectContent>
+          </Select>
+        </div>
+      </div>
+
+      <div className="text-[10px] mono text-muted-foreground space-y-0.5">
+        <div>Cible : {rt?.session_name || "—"}</div>
+        <div>Dernière synchro : {rt?.last ? fmtDate(rt.last) : "—"}{running ? ` · ${rt?.count ?? 0} cellules` : ""}</div>
+        {rt?.error && <div className="text-signal-alert">Erreur : {rt.error}</div>}
+        <div className="text-signal-active/80">Persistant — reprend automatiquement après redémarrage.</div>
+      </div>
+    </div>
+  );
+}
 
 export function XtrixDialog() {
   const [open, setOpen] = useState(false);
@@ -39,7 +121,7 @@ export function XtrixDialog() {
   });
   const disconnectM = useMutation({
     mutationFn: () => api.xtrixDisconnect(),
-    onSuccess: () => { toast.info("S XTRIX S déconnecté"); qc.invalidateQueries({ queryKey: ["xtrix-status"] }); },
+    onSuccess: () => { toast.info("S XTRIX S déconnecté"); qc.invalidateQueries({ queryKey: ["xtrix-status"] }); qc.invalidateQueries({ queryKey: ["xtrix-realtime"] }); },
   });
 
   return (
@@ -71,10 +153,11 @@ export function XtrixDialog() {
                 <div className="text-muted-foreground mono text-[10px] mt-0.5 break-all">{status?.base_url}</div>
               </div>
             </div>
-            <div className="text-[11px] text-muted-foreground mono space-y-0.5">
-              <div>Dernière sync : {status?.last_sync ? fmtDate(status.last_sync) : "—"}{status?.last_count != null ? ` · ${status.last_count} cellules` : ""}</div>
-              {status?.last_error && <div className="text-signal-alert">Erreur : {status.last_error}</div>}
-            </div>
+
+            <RealtimeModule />
+
+            {status?.last_error && <div className="text-[11px] mono text-signal-alert">Erreur : {status.last_error}</div>}
+
             <Button data-testid="xtrix-disconnect-btn" variant="destructive" className="w-full rounded-sm gap-1.5"
               onClick={() => disconnectM.mutate()} disabled={disconnectM.isPending}>
               <Plugs size={15} /> Déconnecter

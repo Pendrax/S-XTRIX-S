@@ -6,7 +6,7 @@ import { NewSessionDialog } from "@/components/NewSessionDialog";
 import { XtrixDialog } from "@/components/XtrixDialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
-import { Play, Stop, Usb, GpsFix, Bell, BellSlash } from "@phosphor-icons/react";
+import { Play, Stop, Usb, GpsFix, Bell, BellSlash, Lightning } from "@phosphor-icons/react";
 import { isMuted, setMuted } from "@/lib/alerts";
 import { toast } from "sonner";
 
@@ -16,6 +16,7 @@ export function TopBar({ title }) {
   const [muted, setMutedState] = useState(isMuted());
 
   const { data: hw } = useQuery({ queryKey: ["hardware"], queryFn: api.hardware, refetchInterval: 15000 });
+  const { data: rt } = useQuery({ queryKey: ["xtrix-realtime"], queryFn: api.xtrixRealtimeStatus, refetchInterval: 5000 });
   const running = active?.status === "running";
 
   const startM = useMutation({
@@ -73,6 +74,13 @@ export function TopBar({ title }) {
         </button>
         <HwBadge ok={hw?.rtl_sdr?.detected} label="RTL-SDR" icon={Usb} />
         <HwBadge ok={hw?.gps?.detected} label="GPS" icon={GpsFix} />
+        {rt?.running && (
+          <span data-testid="realtime-badge" title={`Sync temps réel active (${rt.interval}s)`}
+            className="flex items-center gap-1.5 text-xs mono px-2 py-1 rounded-sm border border-signal-active/40 bg-signal-active/10 text-signal-active">
+            <Lightning size={13} weight="fill" />
+            <span className="w-1.5 h-1.5 rounded-full bg-signal-active animate-pulse-dot" /> LIVE
+          </span>
+        )}
         <XtrixDialog />
         <NewSessionDialog />
       </div>

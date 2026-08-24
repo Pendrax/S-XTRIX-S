@@ -71,6 +71,12 @@ Sur demande utilisateur : « aucun module de simulation et aucune donnée fausse
 ## Implémenté — 2026-06 (itération 8) : Carte de chaleur IMSI-catchers
 - **Heatmap des détections dans le temps** : plugin `leaflet.heat` (0.2.0). Composant `HeatLayer` dans `MapView` (prop `heatPoints`, gradient cyan→vert→ambre→orange→rouge). Sur la page **Corrélations**, un toggle « Carte de chaleur » (`heat-toggle`) superpose une heatmap agrégée sur TOUTES les sessions : pour chaque cellule signalée (level ≠ aucun), chaque position observée (`positions`/`point_stats`) est pondérée par le score de menace × densité de détections (log(n)). Légende + mention « Toutes sessions · au fil du temps ». Validé visuellement (clusters Paris, canvas heat + flags superposés).
 
+## Implémenté — 2026-06 (itération 9) : Module de synchronisation temps réel S XTRIX S
+- **Auto-sync persistant & auto-réparant** : la config `autosync_enabled/interval/session_id` est **persistée** dans `db.settings`. Reprise automatique au démarrage du backend via `@app.on_event("startup")` → `xtrix.resume_on_startup()`. Session dédiée « S XTRIX — Temps réel » auto-créée si aucune cible choisie.
+- **Endpoints** : `GET/POST /api/xtrix/realtime` (`xtrix.realtime_status()` / `set_realtime(enabled, interval, session_id)`). Intervalle configurable (5–60 s), boucle de fond `XtrixSyncManager`.
+- **UI** : nouveau bloc « Synchronisation temps réel » dans `XtrixDialog` (toggle, intervalle, session cible, indicateur LIVE, dernière synchro, mention persistance). Badge global **⚡ LIVE** pulsant dans `TopBar` quand actif (`realtime-badge`).
+- Validé : activation → session dédiée créée + boucle active ; **reprise confirmée après redémarrage backend** (running:true) ; désactivation ; UI rendue. Données de démo purgées après test.
+
 ## Backlog / À venir (mis à jour)
 - P1: Détection lost/reappear plus fine, scoring d'anomalies radio, rapports PDF/CSV.
 - P1: Rejouabilité temporelle (slider replay) des observations.

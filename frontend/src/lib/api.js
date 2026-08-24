@@ -76,4 +76,6 @@ export const api = {
   xtrixSync: (id) => client.post(`/sessions/${id}/xtrix/sync`).then((r) => r.data),
   xtrixAutosync: (payload) => client.post("/xtrix/autosync", payload).then((r) => r.data),
   xtrixAutosyncStatus: (id) => client.get("/xtrix/autosync", { params: { session_id: id } }).then((r) => r.data),
+  xtrixRealtimeStatus: () => client.get("/xtrix/realtime").then((r) => r.data),
+  xtrixRealtime: (payload) => client.post("/xtrix/realtime", payload).then((r) => r.data),
 };

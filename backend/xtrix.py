@@ -257,3 +257,77 @@ class XtrixSyncManager:
 
 
 sync_manager = XtrixSyncManager()
+
+
+# ---------------- persistent real-time sync module ----------------
+DEDICATED_SESSION_NAME = "S XTRIX — Temps réel"
+
+
+async def _get_or_create_session() -> str:
+    s = await db.sessions.find_one({"name": DEDICATED_SESSION_NAME}, {"_id": 0, "id": 1})
+    if s:
+        return s["id"]
+    from models import Session
+    sess = Session(name=DEDICATED_SESSION_NAME, bands=["GSM900"],
+                   notes="Session dédiée à la synchronisation temps réel S XTRIX S.")
+    await db.sessions.insert_one(sess.model_dump())
+    return sess.id
+
+
+async def realtime_status() -> dict:
+    cfg = await get_config() or {}
+    sid = cfg.get("autosync_session_id")
+    session_name = None
+    if sid:
+        s = await db.sessions.find_one({"id": sid}, {"_id": 0, "name": 1})
+        session_name = s["name"] if s else None
+    st = sync_manager.status(sid) if sid else {"running": False}
+    return {
+        "configured": bool(cfg),
+        "enabled": bool(cfg.get("autosync_enabled")),
+        "interval": cfg.get("autosync_interval", 10),
+        "session_id": sid,
+        "session_name": session_name,
+        "running": st.get("running", False),
+        "last": st.get("last"),
+        "count": st.get("count", 0),
+        "error": st.get("error"),
+        "last_sync": cfg.get("last_sync"),
+        "last_count": cfg.get("last_count"),
+    }
+
+
+async def set_realtime(enabled: bool, interval: int = 10, session_id: str = None) -> dict:
+    cfg = await get_config()
+    if enabled and not cfg:
+        raise ValueError("S XTRIX S non configuré")
+    interval = max(5, int(interval or 10))
+    if enabled:
+        sid = session_id or (cfg or {}).get("autosync_session_id")
+        if sid:
+            exists = await db.sessions.find_one({"id": sid}, {"_id": 1})
+            if not exists:
+                sid = None
+        if not sid:
+            sid = await _get_or_create_session()
+        await db.settings.update_one({"key": SETTINGS_KEY},
+                                     {"$set": {"autosync_enabled": True, "autosync_interval": interval,
+                                               "autosync_session_id": sid}})
+        await sync_manager.start(sid, interval)
+    else:
+        sid = (cfg or {}).get("autosync_session_id")
+        await db.settings.update_one({"key": SETTINGS_KEY}, {"$set": {"autosync_enabled": False}})
+        if sid:
+            await sync_manager.stop(sid)
+    return await realtime_status()
+
+
+async def resume_on_startup():
+    """Re-arm the real-time sync loop after a backend restart if it was enabled."""
+    cfg = await get_config()
+    if cfg and cfg.get("autosync_enabled") and cfg.get("autosync_session_id"):
+        try:
+            await sync_manager.start(cfg["autosync_session_id"], cfg.get("autosync_interval", 10))
+        except Exception:
+            pass
+
