@@ -1,1 +1,106 @@
-# Here are your Instructions
+<div align="center">
+
+# 📡 SDR Passive Recon
+
+### Cartographie & analyse passive de cellules radio · Détecteur de Rogue BTS / IMSI-catchers
+
+*100 % passif · 100 % légal · 0 donnée simulée — uniquement du réel*
+
+![Passive](https://img.shields.io/badge/mode-100%25%20passif-2ea44f?style=flat-square)
+![Legal](https://img.shields.io/badge/usage-l%C3%A9gal%20uniquement-blue?style=flat-square)
+![Stack](https://img.shields.io/badge/stack-React%20%C2%B7%20FastAPI%20%C2%B7%20MongoDB-8957e5?style=flat-square)
+![Real Data](https://img.shields.io/badge/donn%C3%A9es-r%C3%A9elles%20uniquement-orange?style=flat-square)
+![Security](https://img.shields.io/badge/s%C3%A9curit%C3%A9-durcie-brightgreen?style=flat-square)
+
+</div>
+
+---
+
+## 🛰️ C'est quoi ?
+
+**SDR Passive Recon** est une application locale qui écoute *passivement* les cellules radio autour de vous (GSM/3G/4G/5G), les **cartographie en temps réel**, et repère les **fausses antennes** (Rogue BTS / IMSI-catchers) grâce à un moteur de notation de menaces — le tout croisé avec le **registre officiel ANFR** (825 000+ sites réels de France 🇫🇷).
+
+> 🔒 **Cadre strictement passif et légal** : aucune émission, aucune interception de contenu, aucune interférence. On observe uniquement ce qui est diffusé publiquement par le réseau.
+
+---
+
+## ✨ Fonctionnalités
+
+| | Fonctionnalité | Description |
+|---|---|---|
+| 🗺️ | **Carte interactive** | Cellules colorées par opérateur, drapeaux de menace, position GPS temps réel |
+| 🚨 | **Détecteur Rogue BTS** | Notation de menace (Critique → Faible) avec indices détaillés (chiffrement, signal, LAC, ANFR…) |
+| 🔥 | **Carte de chaleur** | Zones de détection d'IMSI-catchers agrégées **au fil du temps** |
+| 🔗 | **Corrélation avancée** | Persistance inter-sessions · IMSI-catcher **mobile** · vue campagne globale |
+| 📇 | **Registre ANFR** | Recoupement avec 825 517 sites BTS officiels réels |
+| 📶 | **Vue spectrale** | Rendu des fréquences détectées (2G/3G/4G/5G, calcul EARFCN/UARFCN/NR-ARFCN) |
+| 🦈 | **Export Wireshark** | Flux **GSMTAP** live + fichiers **PCAP** rejouables |
+| 🧬 | **Transcription GSM** | Décodage détaillé des trames (arbre façon Wireshark) |
+| 🔔 | **Alertes menaces** | Alarme **sonore + visuelle** dès qu'un Rogue BTS critique est détecté |
+| ⚡ | **Sync temps réel** | Import continu & persistant depuis l'app **S XTRIX S** |
+
+---
+
+## 🔌 Sources de données (aucune simulation)
+
+| Source | Cloud ☁️ | Local 💻 | Prérequis |
+|---|:---:|:---:|---|
+| 📱 **S XTRIX S** (cellules réelles du téléphone) | ✅ | ✅ | Compte S XTRIX connecté |
+| 🛜 **USB RTL-SDR** (`grgsm_scanner`) | ❌ | ✅ | Ubuntu + `rtl-sdr` + `gr-gsm` |
+| 📁 **Import de capture** (gr-gsm / PCAP) | ✅ | ✅ | Un fichier à importer |
+
+> 💡 Zéro donnée fausse : le générateur de simulation a été entièrement retiré. Ce que vous voyez est réel.
+
+---
+
+## 🧱 Stack technique
+
+- **Frontend** — ⚛️ React 19 · TailwindCSS · shadcn/ui · Leaflet · React Query *(thème tactique sombre)*
+- **Backend** — 🐍 FastAPI · Motor (MongoDB async)
+- **Base** — 🍃 MongoDB
+- **Radio** — 📡 RTL-SDR + gr-gsm (`grgsm_scanner`, `grgsm_livemon`) · GSMTAP/PCAP
+
+---
+
+## 🛡️ Sécurité
+
+- 🚫 **Anti-SSRF** : les URL sortantes (connecteur S XTRIX) sont validées — cibles internes/privées bloquées
+- 🔐 **Secrets chiffrés au repos** (Fernet)
+- 📡 **Egress UDP restreint** au loopback / LAN privé pour le flux live
+- 🧩 **CORS durci**
+
+> ⚠️ Outil **mono-utilisateur local** sans authentification par conception. Ajoutez une protection d'accès avant toute exposition publique.
+
+---
+
+## 🚀 Démarrage rapide (local, avec RTL-SDR)
+
+```bash
+# 1) Pilotes & outils radio
+sudo apt update && sudo apt install rtl-sdr gr-gsm wireshark
+
+# 2) Débloquer la clé (piège classique : pilote TV DVB)
+echo 'blacklist dvb_usb_rtl28xxu' | sudo tee /etc/modprobe.d/blacklist-rtl.conf
+sudo reboot
+
+# 3) Vérifier que la clé est vue
+rtl_test -t          # -> "Found 1 device(s)"
+
+# 4) Lancer l'app (backend FastAPI + frontend React) puis brancher la clé 🔌
+```
+
+Le badge **RTL-SDR** passe au vert 🟢 → créez une session → **Démarrer** → scan réel ! 🎯
+
+---
+
+## ⚖️ Avertissement légal
+
+Cet outil est destiné **exclusivement** à l'analyse passive autorisée, à des fins de recherche, de sécurité défensive et de sensibilisation. Le respect de la réglementation locale relève de la responsabilité de l'utilisateur. **Aucune émission, aucune interception de communications.**
+
+<div align="center">
+
+---
+
+*Fait avec ❤️ et beaucoup d'ondes 📻*
+
+</div>
