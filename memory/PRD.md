@@ -83,6 +83,11 @@ Sur demande utilisateur : « aucun module de simulation et aucune donnée fausse
 - **Correctif** (`MapView.jsx`, composant partagé par toutes les cartes) : `maxZoom=19` (MapContainer + TileLayer), `maxNativeZoom=19`, `keepBuffer=4`, et composant `MapAutoSize` appelant `map.invalidateSize()` via `ResizeObserver` + events `resize`/`orientationchange` + timers.
 - **Vérifié par le testing agent (iteration_7.json)** : 100% des tuiles chargées à tous les zooms et après tous les redimensionnements, zoom plafonné à 19, aucune régression (heatmap, Map & Cells).
 
+## Revue de code + bug fix — 2026-06 (itération 11)
+- **Correctifs de qualité appliqués** (sûrs, sans changement fonctionnel) : `hashlib.md5/sha1(..., usedforsecurity=False)` (integrity/gsm_decoder/enrichment) ; clés React stables (Threats/Correlations/Security/Spectrum/Decoder) au lieu d'index ; `console.debug` dans 2 blocs catch (format.js, alerts.js).
+- **Faux positifs écartés** (volontairement non modifiés, non-bugs) : `create_subprocess_exec(*cmd)` (API sûre sans shell, ≠ builtin `exec()` — nécessaire au RTL-SDR) ; `is None`/`is not None` (recommandé PEP 8, ne pas remplacer par `==`). Refactors de complexité déclinés pour ne pas régresser du code testé.
+- **VRAI BUG corrigé** (500 découvert en régression) : `gsm_decoder.transcribe_cell()` accédait en dur à `control_channel_description`/`rach_control_parameters`/`gprs_indicator`, absents de `real_broadcast` → `KeyError` HTTP 500 sur toute cellule RÉELLE (endpoints `/cells/{ck}/transcript`, page Décodage). Corrigé : accès défensifs `.get()` avec repli « non observé » (aucune fabrication). **Vérifié par le testing agent (iteration_9.json)** : 100% (4/4 backend, /decode + pages OK, 0 erreur console).
+
 ## Backlog / À venir (mis à jour)
 - P1: Détection lost/reappear plus fine, scoring d'anomalies radio, rapports PDF/CSV.
 - P1: Rejouabilité temporelle (slider replay) des observations.

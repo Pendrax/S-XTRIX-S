@@ -21,7 +21,7 @@ def operator_name(mcc: int, mnc: int) -> str:
 
 
 def _seeded(cell_key: str) -> int:
-    return int(hashlib.md5(cell_key.encode()).hexdigest(), 16)
+    return int(hashlib.md5(cell_key.encode(), usedforsecurity=False).hexdigest(), 16)
 
 
 def enrich_none(mcc: int, mnc: int, lac: int, cell_id: int) -> dict:

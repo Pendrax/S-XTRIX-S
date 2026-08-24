@@ -1,0 +1,23 @@
+{
+  "summary": "Regression testing for iteration 8 non-functional code-quality fixes (hashlib usedforsecurity=False + stable React keys + console.debug in catches). All backend endpoints return expected results (MD5 of 'test' = 098f6bcd4621d373cade4e832627b4f6 unchanged). Frontend pages /correlations, /threats, /security, /spectrum, /decode all render without React key warnings or JS errors. No regressions detected.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_regression_iter8.py",
+    "/app/test_reports/pytest/iter8_results.xml"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "Two console 500 errors observed on landing/home page — appear to be pre-existing (unrelated to this iteration's changes: likely S XTRIX sync polling or /api/live/status when no gr-gsm running). Not introduced by these code-quality fixes."
+  ],
+  "updated_files": ["/app/backend/tests/test_regression_iter8.py"],
+  "success_rate": {"backend": "100% (5/5)", "frontend": "100% (all pages render, 0 React key warnings)"},
+  "seed_data_creation": "Created temporary session TEST_iter8_regression (id f47a2697-...) and deleted it via DELETE /api/sessions/{id} (200). S XTRIX — Temps réel session preserved.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Iteration 8 fixes are pure code-quality (no behavior change). MD5 hash regression check confirms bytes identical. React key stability confirmed by 0 key-related warnings across Threats, Correlations, Security, Spectrum, Decoder pages. Pre-existing 500s on home page unrelated to this iteration."
+}

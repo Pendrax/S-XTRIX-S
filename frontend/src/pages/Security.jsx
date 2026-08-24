@@ -109,8 +109,8 @@ export default function Security() {
                       </div>
                     )}
                     <ul className="mt-1 space-y-0.5">
-                      {a.reasons.map((r, i) => (
-                        <li key={i} className="text-[10px] text-muted-foreground flex gap-1.5">
+                      {a.reasons.map((r) => (
+                        <li key={`${a.cell_key}-${r}`} className="text-[10px] text-muted-foreground flex gap-1.5">
                           <span style={{ color: meta.color }}>›</span>{r}
                         </li>
                       ))}

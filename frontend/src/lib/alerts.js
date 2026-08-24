@@ -32,5 +32,5 @@ export function playThreatAlert() {
       osc.start(now + t);
       osc.stop(now + t + 0.2);
     });
-  } catch (_) { /* ignore audio failures */ }
+  } catch (e) { console.debug("threat alert sound unavailable:", e); }
 }

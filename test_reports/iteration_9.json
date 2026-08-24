@@ -1,0 +1,19 @@
+{
+  "summary": "Verified bugfix for iteration 9 — KeyError 'control_channel_description' HTTP 500 on GET /api/cells/{cell_key}/transcript for REAL cells. Backend: 4/4 pytest tests pass across 3 real cell keys (208-10-45012-880124 LTE, 208-10-45012-23001 GSM, 208-1-12345-11111 LTE) — all return 200 with ~10 sections, SI3 subsections (Control Channel Description, RACH Control Parameters, GPRS Indicator) degrade gracefully to 'non observé', while Cell Options (BCCH) displays real ciphering (e.g. A5/3). Session-level transcript + export endpoints also 200. Frontend: /decode page loads, decode-tree renders for real cells with 'non observé' present; regression pages /threats, /security, /correlations show 0 console errors.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {"ui_bugs": [], "integration_issues": [], "design_issues": []},
+  "test_report_links": [
+    "/app/backend/tests/test_transcript_bugfix.py",
+    "/app/test_reports/pytest/iter9_results.xml"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "gsm_decoder.transcribe_cell now uses .get() defensively for cc/co/cs/rc/gp — clean. One residual mixed pattern at line ~361 uses `if 'ccch_conf' in cc` (works because cc is guaranteed dict via `or {}`); consider unifying with the f() helper for consistency but not a bug."
+  ],
+  "updated_files": ["/app/backend/tests/test_transcript_bugfix.py"],
+  "success_rate": {"backend": "100% (4/4)", "frontend": "100% (/decode + 3 regression pages, 0 console errors)"},
+  "seed_data_creation": "None. S XTRIX — Temps réel session preserved; no real cells modified.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Iteration 9 fix verified. Old KeyError log entries exist in backend.err.log up to line 2209 but those precede the last supervisor restart (application startup complete after line 2209). New calls to /api/cells/*/transcript with real cells produce zero KeyErrors post-fix. transcribe_cell is now defensive; if new SI3 fields are captured in future, they will populate normally, otherwise render 'non observé'."
+}

@@ -96,7 +96,8 @@ export async function copyToClipboard(text) {
     document.execCommand("copy");
     document.body.removeChild(ta);
     return true;
-  } catch (_) {
+  } catch (e) {
+    console.debug("copyToClipboard fallback failed:", e);
     return false;
   }
 }

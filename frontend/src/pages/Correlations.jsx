@@ -173,8 +173,8 @@ export default function Correlations() {
                   <div>
                     <div className="text-[10px] uppercase tracking-wider text-muted-foreground mb-1.5 flex items-center gap-1"><LinkSimple size={12} /> LAC partagé (même opérateur)</div>
                     {(corr.by_lac || []).length === 0 && <div className="text-[11px] text-muted-foreground">Aucun regroupement par LAC</div>}
-                    {(corr.by_lac || []).map((g, i) => (
-                      <div key={i} className="mono text-[11px] p-2 rounded-sm border border-border mb-1.5">
+                    {(corr.by_lac || []).map((g) => (
+                      <div key={`${g.operator}-${g.lac}`} className="mono text-[11px] p-2 rounded-sm border border-border mb-1.5">
                         <span className="text-signal-active">{g.operator} · LAC {g.lac}</span>
                         <div className="text-muted-foreground mt-0.5">{g.cell_keys.length} cellules : {g.cell_keys.join(", ")}</div>
                       </div>
@@ -183,8 +183,8 @@ export default function Correlations() {
                   <div>
                     <div className="text-[10px] uppercase tracking-wider text-muted-foreground mb-1.5 flex items-center gap-1"><MapPin size={12} /> Proximité géographique (&lt; 400 m)</div>
                     {(corr.spatial || []).length === 0 && <div className="text-[11px] text-muted-foreground">Aucun cluster spatial</div>}
-                    {(corr.spatial || []).map((g, i) => (
-                      <div key={i} className="mono text-[11px] p-2 rounded-sm border border-border mb-1.5 text-muted-foreground">
+                    {(corr.spatial || []).map((g) => (
+                      <div key={g.cell_keys.join(",")} className="mono text-[11px] p-2 rounded-sm border border-border mb-1.5 text-muted-foreground">
                         {g.cell_keys.length} cellules groupées : {g.cell_keys.join(", ")}
                       </div>
                     ))}

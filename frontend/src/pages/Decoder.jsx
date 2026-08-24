@@ -28,8 +28,8 @@ function Section({ s, defaultOpen }) {
       </CollapsibleTrigger>
       <CollapsibleContent>
         <div className="px-3 pb-2 border-t border-border/60">
-          {s.fields.map(([k, v], i) => (
-            <div key={i} className="flex items-start gap-3 py-1 text-xs border-b border-border/30 last:border-0">
+          {s.fields.map(([k, v]) => (
+            <div key={k} className="flex items-start gap-3 py-1 text-xs border-b border-border/30 last:border-0">
               <span className="text-muted-foreground w-52 shrink-0">{k}</span>
               <span className="mono text-foreground/90 break-all">{val(v)}</span>
             </div>
@@ -44,7 +44,7 @@ function DecodeTree({ sections }) {
   if (!sections?.length) return null;
   return (
     <div className="space-y-2" data-testid="decode-tree">
-      {sections.map((s, i) => <Section key={i} s={s} defaultOpen={i < 4} />)}
+      {sections.map((s, i) => <Section key={s.title} s={s} defaultOpen={i < 4} />)}
     </div>
   );
 }
@@ -188,7 +188,7 @@ export default function Decoder() {
             <div className="p-2 mono text-[10px] leading-relaxed" data-testid="transcript-stream">
               {stream.length === 0 && <div className="text-muted-foreground text-center py-6">Aucun message décodé</div>}
               {stream.map((l, i) => (
-                <div key={i} className="hover:bg-white/5 px-1 py-0.5 rounded-sm">
+                <div key={`${l.timestamp}-${l.channel}-${l.message}-${i}`} className="hover:bg-white/5 px-1 py-0.5 rounded-sm">
                   <span className="text-muted-foreground">{fmtTime(l.timestamp)} </span>
                   <span className="text-signal-active">{l.channel}/{l.message}</span>{" "}
                   <span style={{ color: operatorColor(l.operator) }}>{l.operator}</span>

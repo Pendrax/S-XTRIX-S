@@ -111,7 +111,7 @@ export default function Spectrum() {
               formatter={(v, n, p) => [`${p.payload.power_dbm} dBm · pic ${p.payload.peak_dbm}`, `ARFCN ${p.payload.arfcn} (${p.payload.operator})`]}
               labelFormatter={(l) => `${l} MHz`} />
             <Bar dataKey="level" isAnimationActive={false} radius={[2, 2, 0, 0]}>
-              {chartData.map((b, i) => <RCell key={i} fill={operatorColor(b.operator)} />)}
+              {chartData.map((b) => <RCell key={b.arfcn} fill={operatorColor(b.operator)} />)}
             </Bar>
           </BarChart>
         </ResponsiveContainer>

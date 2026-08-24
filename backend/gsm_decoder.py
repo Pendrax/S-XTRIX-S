@@ -205,7 +205,7 @@ def decode_si_l3(payload: bytes) -> dict:
 
 # ---------------- Deterministic broadcast parameter set ----------------
 def _h(cell_key: str) -> int:
-    return int(hashlib.md5(cell_key.encode()).hexdigest(), 16)
+    return int(hashlib.md5(cell_key.encode(), usedforsecurity=False).hexdigest(), 16)
 
 
 def broadcast_params(cell_key: str, arfcn: int, neighbors=None, ciphering=None,
@@ -298,16 +298,38 @@ def sample_gsmtap_hex(cell: dict) -> str:
 
 
 def transcribe_cell(cell: dict) -> dict:
-    """Return a Wireshark-like decode tree for one cell's broadcast SI set."""
+    """Return a Wireshark-like decode tree for one cell's broadcast SI set.
+
+    Robust to REAL cells (real_broadcast / observed_only) where the full SI3
+    was not captured: missing parameters are shown as "non observé" instead of
+    being fabricated, and the endpoint never crashes.
+    """
     ck = cell["cell_key"]
-    bp = cell.get("broadcast") or broadcast_params(ck, cell["arfcn"])
+    bp = cell.get("broadcast") or {}
     hexf = sample_gsmtap_hex(cell)
     decoded = decode_gsmtap(bytes.fromhex(hexf))
-    cc = bp["control_channel_description"]
-    co = bp["cell_options_bcch"]
-    cs = bp["cell_selection_parameters"]
-    rc = bp["rach_control_parameters"]
-    gp = bp["gprs_indicator"]
+    cc = bp.get("control_channel_description") or {}
+    co = bp.get("cell_options_bcch") or {}
+    cs = bp.get("cell_selection_parameters") or {}
+    rc = bp.get("rach_control_parameters") or {}
+    gp = bp.get("gprs_indicator") or {}
+    observed_only = bool(bp.get("observed_only"))
+    NA = "non observé"
+
+    def f(d, k, fmt=None):
+        if k not in d or d[k] is None:
+            return NA
+        return fmt(d[k]) if fmt else d[k]
+
+    yn = lambda x: "Oui" if x else "Non"
+
+    si3_fields = [
+        ["Protocole", decoded.get("l3", {}).get("protocol", "RR")],
+        ["Message", decoded.get("l3", {}).get("message_type", "SI3")],
+        ["Pseudo Length", decoded.get("l3", {}).get("pseudo_length", "—")],
+    ]
+    if observed_only:
+        si3_fields.append(["Source", "Données réelles observées — SI3 complet non capturé"])
 
     sections = [
         {"title": "En-tête GSMTAP", "badge": decoded["channel_type"], "fields": [
@@ -322,11 +344,7 @@ def transcribe_cell(cell: dict) -> dict:
             ["Frame Number", decoded["frame_number"]["FN"]],
             ["T1:T2:T3", decoded["frame_number"]["superframe_hyperframe"]],
         ]},
-        {"title": "GSM RR — System Information Type 3", "badge": "BCCH", "fields": [
-            ["Protocole", decoded.get("l3", {}).get("protocol", "RR")],
-            ["Message", decoded.get("l3", {}).get("message_type", "SI3")],
-            ["Pseudo Length", decoded.get("l3", {}).get("pseudo_length", "—")],
-        ]},
+        {"title": "GSM RR — System Information Type 3", "badge": "BCCH", "fields": si3_fields},
         {"title": "Cell Identity (CI)", "badge": None, "fields": [
             ["Cell ID", cell["cell_id"]],
         ]},
@@ -337,42 +355,42 @@ def transcribe_cell(cell: dict) -> dict:
             ["LAC", cell["lac"]],
             ["Opérateur", cell.get("operator", "—")],
         ]},
-        {"title": "Control Channel Description", "badge": cc["ccch_conf_label"], "fields": [
-            ["ATT (attach)", "Oui" if cc["att_allowed"] else "Non"],
-            ["BS_AG_BLKS_RES", cc["bs_ag_blks_res"]],
-            ["CCCH_CONF", f"{cc['ccch_conf']} — {cc['ccch_conf_label']}"],
-            ["BS_PA_MFRMS", cc["bs_pa_mfrms"]],
-            ["T3212 (périodic. LU)", f"{cc['t3212_min']} min" if cc["t3212_min"] else "désactivé"],
+        {"title": "Control Channel Description", "badge": cc.get("ccch_conf_label", NA), "fields": [
+            ["ATT (attach)", f(cc, "att_allowed", yn)],
+            ["BS_AG_BLKS_RES", f(cc, "bs_ag_blks_res")],
+            ["CCCH_CONF", f"{cc['ccch_conf']} — {cc['ccch_conf_label']}" if "ccch_conf" in cc else NA],
+            ["BS_PA_MFRMS", f(cc, "bs_pa_mfrms")],
+            ["T3212 (périodic. LU)", (f"{cc['t3212_min']} min" if cc.get("t3212_min") else ("désactivé" if "t3212_min" in cc else NA))],
         ]},
-        {"title": "Cell Options (BCCH)", "badge": co.get("ciphering"), "fields": [
-            ["Power Control", "Oui" if co["power_control_indicator"] else "Non"],
-            ["DTX", co["dtx"]],
-            ["Radio Link Timeout", co["radio_link_timeout"]],
-            ["Chiffrement annoncé", co.get("ciphering", "—")],
+        {"title": "Cell Options (BCCH)", "badge": co.get("ciphering") or NA, "fields": [
+            ["Power Control", f(co, "power_control_indicator", yn)],
+            ["DTX", f(co, "dtx")],
+            ["Radio Link Timeout", f(co, "radio_link_timeout")],
+            ["Chiffrement annoncé", co.get("ciphering") or NA],
         ]},
         {"title": "Cell Selection Parameters", "badge": None, "fields": [
-            ["Cell Reselect Hysteresis", f"{cs['cell_reselect_hysteresis_db']} dB"],
-            ["Cell Reselect Offset (CRO)", f"{cs.get('cell_reselect_offset_db', 0)} dB"],
-            ["MS_TXPWR_MAX_CCH", f"{cs['ms_txpwr_max_cch_dbm']} dBm"],
-            ["RXLEV_ACCESS_MIN", f"{cs['rxlev_access_min_dbm']} dBm"],
-            ["ACS", "Oui" if cs["acs"] else "Non"],
-            ["NECI", "Oui" if cs["neci"] else "Non"],
+            ["Cell Reselect Hysteresis", f(cs, "cell_reselect_hysteresis_db", lambda x: f"{x} dB")],
+            ["Cell Reselect Offset (CRO)", (f"{cs['cell_reselect_offset_db']} dB" if cs.get("cell_reselect_offset_db") is not None else NA)],
+            ["MS_TXPWR_MAX_CCH", f(cs, "ms_txpwr_max_cch_dbm", lambda x: f"{x} dBm")],
+            ["RXLEV_ACCESS_MIN", f(cs, "rxlev_access_min_dbm", lambda x: f"{x} dBm")],
+            ["ACS", f(cs, "acs", yn)],
+            ["NECI", f(cs, "neci", yn)],
         ]},
-        {"title": "RACH Control Parameters", "badge": "Non barré", "fields": [
-            ["Max Retrans", rc["max_retrans"]],
-            ["TX-integer", rc["tx_integer"]],
-            ["Cell Barred", "Oui" if rc["cell_barred"] else "Non"],
-            ["Appels d'urgence", "Autorisés" if rc["emergency_call_allowed"] else "Interdits"],
-            ["Classes d'accès barrées", rc["access_control_classes_barred"] or "aucune"],
+        {"title": "RACH Control Parameters", "badge": (yn(rc.get("cell_barred")) if "cell_barred" in rc else NA), "fields": [
+            ["Max Retrans", f(rc, "max_retrans")],
+            ["TX-integer", f(rc, "tx_integer")],
+            ["Cell Barred", f(rc, "cell_barred", yn)],
+            ["Appels d'urgence", f(rc, "emergency_call_allowed", lambda x: "Autorisés" if x else "Interdits")],
+            ["Classes d'accès barrées", (rc["access_control_classes_barred"] or "aucune") if "access_control_classes_barred" in rc else NA],
         ]},
-        {"title": "GPRS Indicator", "badge": "GPRS" if gp["supported"] else "—", "fields": [
-            ["Supporté", "Oui" if gp["supported"] else "Non"],
-            ["RA Colour", gp["ra_colour"]],
-            ["SI13 Position", gp["si13_position"]],
+        {"title": "GPRS Indicator", "badge": ("GPRS" if gp.get("supported") else "—"), "fields": [
+            ["Supporté", f(gp, "supported", yn)],
+            ["RA Colour", f(gp, "ra_colour")],
+            ["SI13 Position", f(gp, "si13_position")],
         ]},
-        {"title": f"Voisinage — BA list ({len(bp['ba_list_neighbours'])} ARFCN)", "badge": None,
+        {"title": f"Voisinage — BA list ({len(bp.get('ba_list_neighbours', []))} ARFCN)", "badge": None,
          "fields": [[f"ARFCN {n['arfcn']}", f"{n['freq_dl_mhz']} MHz · {n['band']}"]
-                    for n in bp["ba_list_neighbours"]]},
+                    for n in bp.get("ba_list_neighbours", [])]},
     ]
     return {"cell_key": ck, "gsmtap_hex": hexf, "sections": sections,
             "decoded_header": decoded}
