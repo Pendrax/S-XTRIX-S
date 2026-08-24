@@ -65,12 +65,7 @@ function ThreatCard({ t, open, onToggle }) {
               </div>
             ))}
           </div>
-          {t.nearest && (
-            <div className="mt-2 text-[10px] mono text-muted-foreground">
-              Site ANFR officiel le plus proche : {t.nearest.distance_m} m · {t.nearest.system} · {t.nearest.city}
-            </div>
-          )}
-          <div className="mt-1 text-[10px] mono text-muted-foreground">
+          <div className="mt-2 text-[10px] mono text-muted-foreground">
             Observations {t.observation_count} · vue {fmtDate(t.first_seen)} → {fmtDate(t.last_seen)}
             {t.events?.length ? ` · évts: ${t.events.join(", ")}` : ""}
           </div>

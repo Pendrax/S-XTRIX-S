@@ -23,7 +23,7 @@
 
 ## 🛰️ What is it?
 
-**SDR Passive Recon** is a local app that *passively* listens to the radio cells around you (GSM/3G/4G/5G), **maps them in real time**, and spots **fake base stations** (Rogue BTS / IMSI-catchers) with a threat-scoring engine — cross-checked against the official **ANFR registry** (825,000+ real French sites 🇫🇷).
+**SDR Passive Recon** is a local app that *passively* listens to the radio cells around you (GSM/3G/4G/5G), **maps them in real time**, and spots **fake base stations** (Rogue BTS / IMSI-catchers) with a threat-scoring engine — built 100% from the BTS **you** detect during your own scans (RTL-SDR / S XTRIX), with no external database. 🇫🇷
 
 > 🔒 **Strictly passive & legal**: no transmission, no interception of content, no interference. It only observes what the network broadcasts publicly.
 
@@ -52,10 +52,10 @@
 | | Feature | Description |
 |---|---|---|
 | 🗺️ | **Interactive map** | Cells colored by operator, threat flags, real-time GPS position |
-| 🚨 | **Rogue BTS detector** | Threat scoring (Critical → Low) with detailed indicators (encryption, signal, LAC, ANFR…) |
+| 🚨 | **Rogue BTS detector** | Threat scoring (Critical → Low) with detailed indicators (A5/0 encryption, signal, LAC, neighbours, forced reselection…) |
 | 🔥 | **Heatmap** | IMSI-catcher detection hotspots aggregated **over time** |
 | 🔗 | **Advanced correlation** | Cross-session persistence · **mobile** IMSI-catcher · global campaign view |
-| 📇 | **ANFR registry** | Cross-check against 825,517 official real BTS sites |
+| 🛰️ | **100% crowdsourced base** | No government database: cells are populated **only by your own scans** |
 | 📶 | **Spectrum view** | Rendering of detected frequencies (2G/3G/4G/5G, EARFCN/UARFCN/NR-ARFCN math) |
 | 🦈 | **Wireshark export** | Live **GSMTAP** stream + replayable **PCAP** files |
 | 🧬 | **GSM transcription** | Detailed frame decoding (Wireshark-style tree) |

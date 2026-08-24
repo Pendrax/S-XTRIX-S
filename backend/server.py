@@ -22,7 +22,6 @@ from gsm_decoder import decode_gsmtap, transcribe_cell, transcript_line, cell_tr
 from livemon import livemon, livemon_binary
 from gsm_decoder import arfcn_band, arfcn_freq_dl
 import integrity as crypto
-import security as sec
 import threat as threatmod
 import xtrix
 from net_guard import assert_local_host
@@ -517,25 +516,7 @@ async def spectrum(session_id: str, window: int = 500):
     return {"timestamp": now_iso(), "sample_size": len(obs), "bins": out}
 
 
-# ---------------- ANFR reference & real-time BTS security ----------------
-@api.get("/anfr/stats")
-async def anfr_stats():
-    return await sec.anfr_stats(db)
-
-
-@api.get("/anfr/nearby")
-async def anfr_nearby(lat: float, lon: float, radius_m: int = 3000,
-                      operator: Optional[str] = None, limit: int = 200):
-    return await sec.anfr_nearby(db, lat, lon, operator=operator, max_m=radius_m, limit=limit)
-
-
-@api.get("/sessions/{session_id}/security")
-async def session_security(session_id: str):
-    cells = await db.cells.find({"session_ids": session_id}, {"_id": 0, "point_stats": 0}) \
-        .sort("last_seen", -1).to_list(3000)
-    return await sec.assess_session(db, cells)
-
-
+# ---------------- Rogue BTS threat detection (user-scanned cells only) ----------------
 @api.get("/sessions/{session_id}/threats")
 async def session_threats(session_id: str):
     return await threatmod.assess_session_threats(db, session_id)

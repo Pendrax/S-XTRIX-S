@@ -1,4 +1,4 @@
-"""Backend tests for the 3 new modules: Spectrum, Security/ANFR, Crypto/Integrity."""
+"""Backend tests for the new modules: Spectrum, Rogue BTS threats, Crypto/Integrity."""
 import os
 import pytest
 import requests
@@ -12,10 +12,13 @@ KNOWN_SHA256_TEST = "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f
 def scan_session_id():
     r = requests.get(f"{BASE_URL}/api/sessions", timeout=15)
     assert r.status_code == 200
-    for s in r.json():
+    sessions = r.json()
+    for s in sessions:
         if s["name"] == "scan-test":
             return s["id"]
-    pytest.skip("scan-test session not found")
+    if sessions:
+        return sessions[0]["id"]
+    pytest.skip("no session available")
 
 
 # ---- SPECTRUM ----
@@ -31,53 +34,33 @@ class TestSpectrum:
             assert k in b, f"missing {k}"
 
 
-# ---- ANFR ----
-class TestANFR:
-    def test_stats(self):
-        r = requests.get(f"{BASE_URL}/api/anfr/stats", timeout=15)
+# ---- ROGUE BTS THREATS (no external registry / no ANFR) ----
+class TestThreats:
+    def test_threats_shape(self, scan_session_id):
+        r = requests.get(f"{BASE_URL}/api/sessions/{scan_session_id}/threats", timeout=30)
         assert r.status_code == 200
         d = r.json()
-        assert d["total"] > 800000
-        by_op = d["by_operator"]
-        op_names = {x["operator"] for x in by_op} if isinstance(by_op, list) else set(by_op.keys())
-        for op in ("Orange", "SFR", "Bouygues Telecom", "Free Mobile"):
-            assert op in op_names, f"missing operator {op}: {op_names}"
-        by_gen = d["by_generation"]
-        gen_names = {x.get("generation") or x.get("gen") for x in by_gen} if isinstance(by_gen, list) else set(by_gen.keys())
-        for gen in ("2G", "3G", "4G", "5G"):
-            assert gen in gen_names, f"missing gen {gen}: {gen_names}"
+        assert "threats" in d and "counts" in d and "total" in d and "correlations" in d
+        for lvl in ("critique", "eleve", "moyen", "faible", "aucun"):
+            assert lvl in d["counts"]
+        if d["threats"]:
+            t = d["threats"][0]
+            for k in ("cell_key", "operator", "score", "level", "indicators", "recommendation"):
+                assert k in t, f"missing {k}"
+            # ANFR fully removed: no external-registry fields/indicators
+            assert "nearest" not in t
+            ind_ids = {i["id"] for i in t["indicators"]}
+            assert "no_anfr" not in ind_ids and "far_anfr" not in ind_ids
+            for i in t["indicators"]:
+                assert i["id"] in {
+                    "no_encryption", "strong_signal", "lac_anomaly", "forced_reselection",
+                    "weak_neighbors", "flapping", "cell_barred", "low_confidence",
+                }, f"unexpected indicator {i['id']}"
 
-    def test_nearby_paris(self):
-        r = requests.get(
-            f"{BASE_URL}/api/anfr/nearby",
-            params={"lat": 48.8566, "lon": 2.3522, "operator": "Orange", "radius_m": 2000, "limit": 5},
-            timeout=15,
-        )
-        assert r.status_code == 200
-        data = r.json()
-        # Accept either raw list or {sites:[]}
-        sites = data if isinstance(data, list) else data.get("sites") or data.get("results") or []
-        assert len(sites) > 0
-        for s in sites:
-            for k in ("system", "city", "anfr_id", "lat", "lon", "distance_m"):
-                assert k in s, f"missing {k} in {s}"
-        dists = [s["distance_m"] for s in sites]
-        assert dists == sorted(dists)
-
-
-# ---- SECURITY ----
-class TestSecurity:
-    def test_security_assessments(self, scan_session_id):
-        r = requests.get(f"{BASE_URL}/api/sessions/{scan_session_id}/security", timeout=30)
-        assert r.status_code == 200
-        d = r.json()
-        assert "assessments" in d and "counts" in d and "total" in d
-        assert d["total"] == len(d["assessments"]) or d["total"] >= 0
-        assert len(d["assessments"]) > 0
-        a = d["assessments"][0]
-        for k in ("cell_key", "operator", "security", "score", "reasons"):
-            assert k in a, f"missing {k}"
-        assert a["security"] in ("trusted", "suspect", "rogue", "indetermine")
+    def test_anfr_endpoints_removed(self):
+        for path in ("/api/anfr/stats", "/api/sessions/x/security"):
+            r = requests.get(f"{BASE_URL}{path}", timeout=15)
+            assert r.status_code in (404, 405, 422), f"{path} still reachable: {r.status_code}"
 
 
 # ---- CRYPTO ----

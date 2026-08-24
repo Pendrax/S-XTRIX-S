@@ -23,7 +23,7 @@
 
 ## 🛰️ C'est quoi ?
 
-**SDR Passive Recon** est une application locale qui écoute *passivement* les cellules radio autour de vous (GSM/3G/4G/5G), les **cartographie en temps réel**, et repère les **fausses antennes** (Rogue BTS / IMSI-catchers) grâce à un moteur de notation de menaces — le tout croisé avec le **registre officiel ANFR** (825 000+ sites réels de France 🇫🇷).
+**SDR Passive Recon** est une application locale qui écoute *passivement* les cellules radio autour de vous (GSM/3G/4G/5G), les **cartographie en temps réel**, et repère les **fausses antennes** (Rogue BTS / IMSI-catchers) grâce à un moteur de notation de menaces — 100 % à partir des BTS que **vous** détectez lors de vos scans (RTL-SDR / S XTRIX), sans base externe. 🇫🇷
 
 > 🔒 **Cadre strictement passif et légal** : aucune émission, aucune interception de contenu, aucune interférence. On observe uniquement ce qui est diffusé publiquement par le réseau.
 
@@ -52,10 +52,10 @@
 | | Fonctionnalité | Description |
 |---|---|---|
 | 🗺️ | **Carte interactive** | Cellules colorées par opérateur, drapeaux de menace, position GPS temps réel |
-| 🚨 | **Détecteur Rogue BTS** | Notation de menace (Critique → Faible) avec indices détaillés (chiffrement, signal, LAC, ANFR…) |
+| 🚨 | **Détecteur Rogue BTS** | Notation de menace (Critique → Faible) avec indices détaillés (chiffrement A5/0, signal, LAC, voisinage, réselection forcée…) |
 | 🔥 | **Carte de chaleur** | Zones de détection d'IMSI-catchers agrégées **au fil du temps** |
 | 🔗 | **Corrélation avancée** | Persistance inter-sessions · IMSI-catcher **mobile** · vue campagne globale |
-| 📇 | **Registre ANFR** | Recoupement avec 825 517 sites BTS officiels réels |
+| 🛰️ | **Base 100 % crowdsourcée** | Aucune base gouvernementale : les cellules sont peuplées **uniquement par vos scans** |
 | 📶 | **Vue spectrale** | Rendu des fréquences détectées (2G/3G/4G/5G, calcul EARFCN/UARFCN/NR-ARFCN) |
 | 🦈 | **Export Wireshark** | Flux **GSMTAP** live + fichiers **PCAP** rejouables |
 | 🧬 | **Transcription GSM** | Décodage détaillé des trames (arbre façon Wireshark) |

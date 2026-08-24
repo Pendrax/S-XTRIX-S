@@ -1,0 +1,23 @@
+{
+  "summary": "ANFR removal fully verified. 8/8 new backend tests pass and all 6 frontend checks pass with 0 console errors. Endpoints /api/anfr/stats, /api/anfr/nearby, /api/sessions/{id}/security all return 404. /api/correlations/campaign and /api/sessions/{id}/threats return 200 with the expected schema; no 'nearest' field and no 'no_anfr'/'far_anfr' indicators anywhere. No regressions on /api/sessions, /api/hardware, /api/sessions/{id}/spectrum. Frontend sidebar no longer shows 'Sécurité BTS' (nav-security absent) but keeps nav-threats and nav-correlations. Routes /threats, /correlations and /map load correctly (Leaflet + 35 OSM tiles rendered, no gray screen); Threats page no longer mentions 'Site ANFR officiel' or 'ANFR'. Route /security no longer renders the old page (no ANFR content).",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {"ui_bugs": [], "integration_issues": [], "design_issues": []},
+  "test_report_links": [
+    "/app/backend/tests/test_anfr_removal.py",
+    "/app/test_reports/pytest/pytest_anfr_removal.xml",
+    "/app/test_reports/pytest/pytest_results.xml"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "Minor: /app/backend/tests/test_new_modules.py still expects a session named 'scan-test' which does not exist in the current DB, so 3 tests (spectrum, threats shape, integrity) are skipped. Recommend using the first available session as fallback (as done in test_anfr_removal.py) so those tests actually run.",
+    "Minor: Navigating to /security no longer shows the old page (no ANFR content), but the URL remains /security with no explicit redirect. Consider adding a <Navigate to='/threats' /> catch-all so removed routes redirect cleanly."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "100%", "frontend": "100%"},
+  "test_credentials": "N/A (no auth)",
+  "seed_data_creation": "None",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "ANFR fully removed and validated. New regression test file: /app/backend/tests/test_anfr_removal.py (8 tests). test_new_modules.py hardcodes session name 'scan-test' that isn't present — skips happen; use the fallback approach from test_anfr_removal.py if you need those tests to actually execute. Only 1 session exists in DB: 'S XTRIX — Temps réel' with 3 cells (Orange).",
+  "rca of the issue": "N/A — no bug found; feature removal verified end-to-end."
+}

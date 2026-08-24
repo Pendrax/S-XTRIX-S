@@ -1,17 +1,28 @@
 """Rogue BTS / IMSI-catcher threat detector.
 
-Combines multiple PASSIVE indicators (broadcast metadata + ANFR cross-check +
-signal + temporal behaviour) into a weighted threat score and level per detected
-cell, with detailed per-indicator evidence and correlation grouping (per session
-and across the whole campaign / all sessions).
+Combines multiple PASSIVE indicators (broadcast metadata + signal + temporal
+behaviour) into a weighted threat score and level per detected cell, with
+detailed per-indicator evidence and correlation grouping (per session and
+across the whole campaign / all sessions).
 
 All indicators derive from openly broadcast / observed information — no
-interception and NO fabricated data. When a broadcast field was not observed the
-matching indicator stays "non observé" rather than inventing a value.
+interception, NO fabricated data and NO external registry. Scoring relies
+solely on the internal coherence of the cells detected by the user's own
+scans (RTL-SDR / S XTRIX). When a broadcast field was not observed the matching
+indicator stays "non observé" rather than inventing a value.
 """
+import math
 from collections import Counter, defaultdict
 
-from security import anfr_nearby, haversine, R_TRUST_M, R_MAX_M
+
+def haversine(lat1, lon1, lat2, lon2) -> float:
+    r = 6371000
+    p1, p2 = math.radians(lat1), math.radians(lat2)
+    dp = math.radians(lat2 - lat1)
+    dl = math.radians(lon2 - lon1)
+    a = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
+    return 2 * r * math.asin(math.sqrt(a))
+
 
 LEVELS = [(65, "critique"), (45, "eleve"), (25, "moyen"), (1, "faible")]
 
@@ -32,8 +43,9 @@ RECO = {
 }
 
 
-async def _assess_cell(db, c: dict, op_lac, op_count, ev_by_cell) -> dict:
-    """Score a single cell from REAL observed indicators. No data fabrication."""
+def _assess_cell(c: dict, op_lac, op_count, ev_by_cell) -> dict:
+    """Score a single cell from REAL observed indicators only. No data
+    fabrication, no external registry: relies solely on internal cell coherence."""
     bp = c.get("broadcast") or {}
     ciph = bp.get("cell_options_bcch", {}).get("ciphering")          # None if not observed
     cro = bp.get("cell_selection_parameters", {}).get("cell_reselect_offset_db")
@@ -42,56 +54,40 @@ async def _assess_cell(db, c: dict, op_lac, op_count, ev_by_cell) -> dict:
     op = c["operator"]
     lat, lon = c.get("est_lat"), c.get("est_lon")
 
-    nearest, anfr_dist = None, None
-    if lat is not None and lon is not None:
-        sites = await anfr_nearby(db, lat, lon, operator=op, max_m=R_MAX_M, limit=1)
-        if sites:
-            nearest = sites[0]
-            anfr_dist = nearest["distance_m"]
-
     inds = []
 
     def add(iid, label, severity, weight, triggered, detail):
         inds.append({"id": iid, "label": label, "severity": severity, "weight": weight,
                      "triggered": bool(triggered), "detail": detail})
 
-    no_anfr = lat is not None and nearest is None
-    add("no_anfr", "Absente du registre ANFR", "critical", 30, no_anfr,
-        (f"Aucun site {op} déclaré dans un rayon de {R_MAX_M} m" if no_anfr
-         else (f"Site officiel {op} à {anfr_dist:.0f} m" if anfr_dist is not None else "Position non estimée")))
-
-    far = anfr_dist is not None and anfr_dist > R_TRUST_M
-    add("far_anfr", "Éloignée du site officiel", "warning", 10, far,
-        (f"{anfr_dist:.0f} m du site {op} le plus proche" if anfr_dist is not None else "—"))
+    no_enc = ciph == "A5/0"
+    add("no_encryption", "Chiffrement désactivé (A5/0)", "critical", 30, no_enc,
+        (f"Chiffrement observé sur BCCH : {ciph}" if ciph else "Chiffrement non observé (SI3 indisponible)"))
 
     strong = (c.get("max_power") or -120) > -55
-    add("strong_signal", "Signal anormalement fort", "warning", 15, strong,
+    add("strong_signal", "Signal anormalement fort", "warning", 22, strong,
         f"pic {c.get('max_power')} dBm (moy {c.get('avg_power')} dBm)")
-
-    no_enc = ciph == "A5/0"
-    add("no_encryption", "Chiffrement désactivé (A5/0)", "critical", 25, no_enc,
-        (f"Chiffrement observé sur BCCH : {ciph}" if ciph else "Chiffrement non observé (SI3 indisponible)"))
 
     dom_lac, dom_n = (op_lac[op].most_common(1)[0] if op_lac[op] else (None, 0))
     lac_anom = (op_count[op] >= 4 and dom_lac is not None
                 and dom_n / op_count[op] >= 0.4 and c["lac"] != dom_lac)
-    add("lac_anomaly", "LAC incohérent avec le voisinage", "warning", 18, lac_anom,
+    add("lac_anomaly", "LAC incohérent avec le voisinage", "warning", 22, lac_anom,
         f"LAC {c['lac']} vs LAC dominant {dom_lac} pour {op}")
 
-    weak_nb = 0 < len(ba) < 2
-    add("weak_neighbors", "Liste de voisinage anormalement courte", "warning", 12, weak_nb,
-        (f"{len(ba)} ARFCN voisin(s) annoncé(s) (BA list)" if ba else "voisinage non observé"))
-
     forced = cro is not None and cro >= 20
-    add("forced_reselection", "Réselection forcée (CRO élevé)", "warning", 15, forced,
+    add("forced_reselection", "Réselection forcée (CRO élevé)", "warning", 20, forced,
         (f"Cell Reselect Offset = {cro} dB (attire les mobiles)" if cro is not None else "CRO non observé"))
+
+    weak_nb = 0 < len(ba) < 2
+    add("weak_neighbors", "Liste de voisinage anormalement courte", "warning", 15, weak_nb,
+        (f"{len(ba)} ARFCN voisin(s) annoncé(s) (BA list)" if ba else "voisinage non observé"))
 
     types = ev_by_cell.get(c["cell_key"], set())
     flap = ("lost" in types and "reappear" in types)
-    add("flapping", "Apparition/disparition suspecte", "info", 12, flap,
+    add("flapping", "Apparition/disparition suspecte", "info", 15, flap,
         ("événements : " + ", ".join(sorted(types))) if types else "aucun événement")
 
-    add("cell_barred", "Cellule barrée (RACH)", "info", 8, barred, "RACH cell_barred = 1")
+    add("cell_barred", "Cellule barrée (RACH)", "info", 10, barred, "RACH cell_barred = 1")
 
     lowc = (c.get("confidence") or 0) < 0.3
     add("low_confidence", "Localisation peu fiable", "info", 3, lowc,
@@ -99,11 +95,6 @@ async def _assess_cell(db, c: dict, op_lac, op_count, ev_by_cell) -> dict:
 
     score = min(100, sum(i["weight"] for i in inds if i["triggered"]))
     level = level_from(score)
-    n = None
-    if nearest:
-        n = {"distance_m": round(nearest["distance_m"]), "system": nearest["system"],
-             "city": nearest.get("city", ""), "anfr_id": nearest.get("anfr_id", ""),
-             "lat": nearest["lat"], "lon": nearest["lon"]}
 
     return {
         "cell_key": c["cell_key"], "operator": op, "cell_id": c["cell_id"], "lac": c["lac"],
@@ -116,7 +107,7 @@ async def _assess_cell(db, c: dict, op_lac, op_count, ev_by_cell) -> dict:
         "est_lat": lat, "est_lon": lon,
         "score": score, "level": level, "indicators": inds,
         "triggered": [i for i in inds if i["triggered"]],
-        "nearest": n, "events": sorted(types), "recommendation": RECO[level],
+        "events": sorted(types), "recommendation": RECO[level],
     }
 
 
@@ -135,7 +126,7 @@ async def assess_session_threats(db, session_id: str) -> dict:
     for e in evs:
         ev_by_cell[e.get("cell_key", "")].add(e["type"])
 
-    threats = [await _assess_cell(db, c, op_lac, op_count, ev_by_cell) for c in cells]
+    threats = [_assess_cell(c, op_lac, op_count, ev_by_cell) for c in cells]
     threats.sort(key=lambda t: -t["score"])
     counts = Counter(t["level"] for t in threats)
     return {
@@ -181,7 +172,7 @@ async def assess_campaign(db) -> dict:
 
     threats = []
     for c in cells:
-        t = await _assess_cell(db, c, op_lac, op_count, ev_by_cell)
+        t = _assess_cell(c, op_lac, op_count, ev_by_cell)
         sids = c.get("session_ids", [])
         t["sessions"] = len(sids)
         t["session_ids"] = sids

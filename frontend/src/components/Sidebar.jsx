@@ -1,12 +1,11 @@
 import React from "react";
 import { NavLink } from "react-router-dom";
-import { Waveform, MapTrifold, ClockCounterClockwise, Broadcast, Binary, ShareNetwork, WaveTriangle, ShieldWarning, Fingerprint, WarningOctagon, Path } from "@phosphor-icons/react";
+import { Waveform, MapTrifold, ClockCounterClockwise, Broadcast, Binary, ShareNetwork, WaveTriangle, Fingerprint, WarningOctagon, Path } from "@phosphor-icons/react";
 
 const NAV = [
   { to: "/live", label: "Live Scan", icon: Waveform, testid: "nav-live" },
   { to: "/spectrum", label: "Spectre / Fréquences", icon: WaveTriangle, testid: "nav-spectrum" },
   { to: "/map", label: "Map & Cells", icon: MapTrifold, testid: "nav-map" },
-  { to: "/security", label: "Sécurité BTS", icon: ShieldWarning, testid: "nav-security" },
   { to: "/threats", label: "Détecteur Rogue BTS", icon: WarningOctagon, testid: "nav-threats" },
   { to: "/correlations", label: "Corrélations / Menaces persistantes", icon: Path, testid: "nav-correlations" },
   { to: "/decode", label: "Décodage GSM", icon: Binary, testid: "nav-decode" },

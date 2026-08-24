@@ -2,7 +2,7 @@ import React, { useEffect } from "react";
 import { MapContainer, TileLayer, CircleMarker, Circle, Polyline, Marker, Popup, useMap } from "react-leaflet";
 import L from "leaflet";
 import "leaflet.heat";
-import { operatorColor, confidenceColor, securityColor } from "@/lib/format";
+import { operatorColor, confidenceColor } from "@/lib/format";
 
 const meIcon = L.divIcon({
   className: "",
@@ -75,7 +75,7 @@ function MapAutoSize() {
   return null;
 }
 
-export function MapView({ cells = [], points = [], onSelect, center, livePos, gpsTrack = [], follow, anfrSites = [], securityByKey = null, colorByKey = null, threatFlags = [], heatPoints = null }) {
+export function MapView({ cells = [], points = [], onSelect, center, livePos, gpsTrack = [], follow, colorByKey = null, threatFlags = [], heatPoints = null }) {
   const c = center || (livePos ? [livePos.lat, livePos.lon] : (points[0] ? [points[0].lat, points[0].lon] : [48.8566, 2.3522]));
 
   return (
@@ -92,19 +92,6 @@ export function MapView({ cells = [], points = [], onSelect, center, livePos, gp
       <Recenter center={center} />
       {follow && livePos && <Follow pos={livePos} />}
       {heatPoints && heatPoints.length > 0 && <HeatLayer points={heatPoints} />}
-
-      {anfrSites.map((s, i) => (
-        <CircleMarker key={`anfr-${i}`} center={[s.lat, s.lon]} radius={3}
-          pathOptions={{ color: "#10B981", fillColor: "#10B981", fillOpacity: 0.6, weight: 1 }}>
-          <Popup>
-            <div className="mono text-xs">
-              <b>Site ANFR — {s.operator}</b><br />
-              {s.system}<br />{s.city} ({s.cp || s.dept})<br />
-              ANFR {s.anfr_id} · {s.generation}
-            </div>
-          </Popup>
-        </CircleMarker>
-      ))}
 
       {gpsTrack.length > 1 && (
         <Polyline positions={gpsTrack.map((p) => [p.lat, p.lon])}
@@ -144,7 +131,7 @@ export function MapView({ cells = [], points = [], onSelect, center, livePos, gp
 
       {cells.filter((cl) => cl.est_lat && cl.est_lon).map((cl) => {
         const col = colorByKey ? (colorByKey[cl.cell_key] || "#71717A")
-          : (securityByKey ? securityColor(securityByKey[cl.cell_key]) : operatorColor(cl.operator));
+          : operatorColor(cl.operator);
         return (
         <CircleMarker key={cl.cell_key} center={[cl.est_lat, cl.est_lon]}
           radius={5 + cl.confidence * 9}

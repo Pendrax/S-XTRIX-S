@@ -11,12 +11,11 @@ import SessionReplay from "@/pages/SessionReplay";
 import Decoder from "@/pages/Decoder";
 import Capture from "@/pages/Capture";
 import Spectrum from "@/pages/Spectrum";
-import Security from "@/pages/Security";
 import Integrity from "@/pages/Integrity";
 import Threats from "@/pages/Threats";
 import Correlations from "@/pages/Correlations";
 
-const TITLES = { "/live": "Live Scan", "/spectrum": "Spectre / Fréquences", "/map": "Map & Cells", "/security": "Sécurité BTS", "/threats": "Détecteur Rogue BTS", "/correlations": "Corrélations / Menaces persistantes", "/decode": "Décodage GSM", "/capture": "Capture Wireshark", "/integrity": "Crypto & Intégrité", "/replay": "Session Replay" };
+const TITLES = { "/live": "Live Scan", "/spectrum": "Spectre / Fréquences", "/map": "Map & Cells", "/threats": "Détecteur Rogue BTS", "/correlations": "Corrélations / Menaces persistantes", "/decode": "Décodage GSM", "/capture": "Capture Wireshark", "/integrity": "Crypto & Intégrité", "/replay": "Session Replay" };
 
 function Shell({ title, children }) {
   return (
@@ -41,13 +40,13 @@ function App() {
             <Route path="/live" element={<Shell title={TITLES["/live"]}><LiveScan /></Shell>} />
             <Route path="/spectrum" element={<Shell title={TITLES["/spectrum"]}><Spectrum /></Shell>} />
             <Route path="/map" element={<Shell title={TITLES["/map"]}><MapCells /></Shell>} />
-            <Route path="/security" element={<Shell title={TITLES["/security"]}><Security /></Shell>} />
             <Route path="/threats" element={<Shell title={TITLES["/threats"]}><Threats /></Shell>} />
             <Route path="/correlations" element={<Shell title={TITLES["/correlations"]}><Correlations /></Shell>} />
             <Route path="/decode" element={<Shell title={TITLES["/decode"]}><Decoder /></Shell>} />
             <Route path="/capture" element={<Shell title={TITLES["/capture"]}><Capture /></Shell>} />
             <Route path="/integrity" element={<Shell title={TITLES["/integrity"]}><Integrity /></Shell>} />
             <Route path="/replay" element={<Shell title={TITLES["/replay"]}><SessionReplay /></Shell>} />
+            <Route path="*" element={<Navigate to="/live" replace />} />
           </Routes>
         </BrowserRouter>
         <Toaster position="top-right" theme="dark" />
