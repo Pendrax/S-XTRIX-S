@@ -68,6 +68,9 @@ Sur demande utilisateur : « aucun module de simulation et aucune donnée fausse
 - **Alertes Rogue BTS (son + visuel)** : composant `ThreatAlerts` (monté globalement dans `App.js`) surveille les menaces de la session active ; à l'apparition d'une NOUVELLE cellule critique/élevée (ex. après une synchro S XTRIX S), déclenche un bip WebAudio (`lib/alerts.js`) + un toast rouge détaillé. Bouton cloche mute/unmute dans la barre du haut (`alerts-mute-btn`, préférence en localStorage). Validé de bout en bout (ingestion différée d'une cellule critique → toast déclenché).
 - **Fréquences LTE/5G/3G précises** : `gsm_decoder.earfcn_freq_dl` (table de bandes E-UTRA), `uarfcn_freq_dl` (UMTS), `nrarfcn_freq` (raster global NR 3GPP TS 38.104) + dispatcher `freq_for_channel(tech, chan)`. Le mapping S XTRIX (`xtrix.map_xtrix_cell`) privilégie la fréquence réelle fournie, sinon calcule selon la techno (5G/4G/3G/2G) au lieu de la formule GSM. Validé (GSM 44→943.8, LTE B3 1850→1870, LTE B20 6300→806, UMTS 10700→2140, NR n78 620000→3300).
 
+## Implémenté — 2026-06 (itération 8) : Carte de chaleur IMSI-catchers
+- **Heatmap des détections dans le temps** : plugin `leaflet.heat` (0.2.0). Composant `HeatLayer` dans `MapView` (prop `heatPoints`, gradient cyan→vert→ambre→orange→rouge). Sur la page **Corrélations**, un toggle « Carte de chaleur » (`heat-toggle`) superpose une heatmap agrégée sur TOUTES les sessions : pour chaque cellule signalée (level ≠ aucun), chaque position observée (`positions`/`point_stats`) est pondérée par le score de menace × densité de détections (log(n)). Légende + mention « Toutes sessions · au fil du temps ». Validé visuellement (clusters Paris, canvas heat + flags superposés).
+
 ## Backlog / À venir (mis à jour)
 - P1: Détection lost/reappear plus fine, scoring d'anomalies radio, rapports PDF/CSV.
 - P1: Rejouabilité temporelle (slider replay) des observations.

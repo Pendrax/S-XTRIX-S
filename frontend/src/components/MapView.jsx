@@ -1,6 +1,7 @@
 import React, { useEffect } from "react";
 import { MapContainer, TileLayer, CircleMarker, Circle, Polyline, Marker, Popup, useMap } from "react-leaflet";
 import L from "leaflet";
+import "leaflet.heat";
 import { operatorColor, confidenceColor, securityColor } from "@/lib/format";
 
 const meIcon = L.divIcon({
@@ -35,7 +36,21 @@ function Follow({ pos }) {
   return null;
 }
 
-export function MapView({ cells = [], points = [], onSelect, center, livePos, gpsTrack = [], follow, anfrSites = [], securityByKey = null, colorByKey = null, threatFlags = [] }) {
+function HeatLayer({ points = [] }) {
+  const map = useMap();
+  useEffect(() => {
+    if (!points.length) return undefined;
+    const layer = L.heatLayer(points, {
+      radius: 30, blur: 22, maxZoom: 17, minOpacity: 0.28,
+      gradient: { 0.2: "#22d3ee", 0.4: "#84cc16", 0.6: "#f59e0b", 0.8: "#f97316", 1.0: "#ef4444" },
+    });
+    layer.addTo(map);
+    return () => { map.removeLayer(layer); };
+  }, [points, map]);
+  return null;
+}
+
+export function MapView({ cells = [], points = [], onSelect, center, livePos, gpsTrack = [], follow, anfrSites = [], securityByKey = null, colorByKey = null, threatFlags = [], heatPoints = null }) {
   const c = center || (livePos ? [livePos.lat, livePos.lon] : (points[0] ? [points[0].lat, points[0].lon] : [48.8566, 2.3522]));
 
   return (
@@ -47,6 +62,7 @@ export function MapView({ cells = [], points = [], onSelect, center, livePos, gp
       />
       <Recenter center={center} />
       {follow && livePos && <Follow pos={livePos} />}
+      {heatPoints && heatPoints.length > 0 && <HeatLayer points={heatPoints} />}
 
       {anfrSites.map((s, i) => (
         <CircleMarker key={`anfr-${i}`} center={[s.lat, s.lon]} radius={3}

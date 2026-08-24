@@ -4,8 +4,9 @@ import { api } from "@/lib/api";
 import { MapView } from "@/components/MapView";
 import { operatorColor, threatColor, THREAT_META, fmtDate } from "@/lib/format";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
-import { ClockCounterClockwise, Path, LinkSimple, WarningOctagon, ShieldWarning, MapPin } from "@phosphor-icons/react";
+import { ClockCounterClockwise, Path, LinkSimple, WarningOctagon, ShieldWarning, MapPin, Fire } from "@phosphor-icons/react";
 
 const LEVEL_ORDER = ["critique", "eleve", "moyen", "faible", "aucun"];
 
@@ -49,6 +50,7 @@ function ThreatRow({ t, extra, onSelect }) {
 
 export default function Correlations() {
   const [center, setCenter] = useState(null);
+  const [showHeat, setShowHeat] = useState(true);
 
   const { data } = useQuery({
     queryKey: ["campaign-correlation"], queryFn: api.campaignCorrelation, refetchInterval: 8000,
@@ -68,6 +70,24 @@ export default function Correlations() {
   const cellsForMap = useMemo(() => threats.filter((t) => t.est_lat).map((t) => ({ ...t, status: t.status_radio, confidence: t.confidence || 0.4 })), [threats]);
   const colorByKey = useMemo(() => Object.fromEntries(threats.map((t) => [t.cell_key, threatColor(t.level)])), [threats]);
   const keyToThreat = useMemo(() => Object.fromEntries(threats.map((t) => [t.cell_key, t])), [threats]);
+
+  // Heatmap of IMSI-catcher detections over time (all sessions): every observed
+  // position of every flagged cell, weighted by threat score + detection density.
+  const heatPoints = useMemo(() => {
+    const pts = [];
+    threats.filter((t) => t.level !== "aucun").forEach((t) => {
+      const w = Math.max(0.18, (t.score || 0) / 100);
+      const positions = (t.positions && t.positions.length)
+        ? t.positions
+        : (t.est_lat != null ? [{ lat: t.est_lat, lon: t.est_lon, n: t.observation_count || 1 }] : []);
+      positions.forEach((p) => {
+        if (p.lat == null || p.lon == null) return;
+        const intensity = Math.min(1, w * (1 + Math.log2(1 + (p.n || 1)) * 0.18));
+        pts.push([p.lat, p.lon, intensity]);
+      });
+    });
+    return pts;
+  }, [threats]);
 
   const critical = (counts.critique || 0) + (counts.eleve || 0);
   const onSelect = (t) => { if (t?.est_lat) setCenter([t.est_lat, t.est_lon]); };
@@ -89,9 +109,23 @@ export default function Correlations() {
         {/* Map */}
         <div className="flex-1 relative min-w-0">
           <MapView cells={cellsForMap} colorByKey={colorByKey} center={center}
-            threatFlags={threatFlags} onSelect={(k) => onSelect(keyToThreat[k])} />
-          <div className="absolute top-3 right-3 z-[500] bg-black/70 backdrop-blur-md border border-border rounded-sm px-3 py-2 text-[10px] mono text-muted-foreground pointer-events-none">
-            Toutes sessions confondues
+            threatFlags={threatFlags} heatPoints={showHeat ? heatPoints : null}
+            onSelect={(k) => onSelect(keyToThreat[k])} />
+          <div className="absolute top-3 right-3 z-[500] bg-black/70 backdrop-blur-md border border-border rounded-sm px-3 py-2 space-y-2 pointer-events-auto" data-testid="heat-control">
+            <div className="flex items-center gap-2">
+              <Fire size={13} className={showHeat ? "text-signal-alert" : "text-muted-foreground"} />
+              <span className="text-[11px] text-muted-foreground flex-1">Carte de chaleur</span>
+              <Switch checked={showHeat} onCheckedChange={setShowHeat} data-testid="heat-toggle" className="scale-75 origin-right" />
+            </div>
+            {showHeat && (
+              <div className="pt-0.5">
+                <div className="h-1.5 w-40 rounded-full" style={{ background: "linear-gradient(90deg,#22d3ee,#84cc16,#f59e0b,#f97316,#ef4444)" }} />
+                <div className="flex justify-between text-[9px] mono text-muted-foreground mt-0.5">
+                  <span>faible</span><span>densité / menace</span><span>élevé</span>
+                </div>
+              </div>
+            )}
+            <div className="text-[9px] mono text-muted-foreground pt-0.5 border-t border-border/60">Toutes sessions · au fil du temps</div>
           </div>
         </div>
 
