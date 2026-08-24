@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="https://static.prod-images.emergentagent.com/jobs/884e4df3-264f-4c92-9d9f-2752ab90e1a3/images/7743b1740719e8b9a110727c55b88ce5246818fd691b863232e14d1bfdf62e5a.jpeg" alt="SDR Passive Recon" width="100%" />
+
 # 📡 SDR Passive Recon
 
 ### Cartographie & analyse passive de cellules radio · Détecteur de Rogue BTS / IMSI-catchers
@@ -11,6 +13,9 @@
 ![Stack](https://img.shields.io/badge/stack-React%20%C2%B7%20FastAPI%20%C2%B7%20MongoDB-8957e5?style=flat-square)
 ![Real Data](https://img.shields.io/badge/donn%C3%A9es-r%C3%A9elles%20uniquement-orange?style=flat-square)
 ![Security](https://img.shields.io/badge/s%C3%A9curit%C3%A9-durcie-brightgreen?style=flat-square)
+![License](https://img.shields.io/badge/licence-MIT-yellow?style=flat-square)
+
+🇫🇷 Français · [🇬🇧 English](./README.en.md)
 
 </div>
 
@@ -21,6 +26,24 @@
 **SDR Passive Recon** est une application locale qui écoute *passivement* les cellules radio autour de vous (GSM/3G/4G/5G), les **cartographie en temps réel**, et repère les **fausses antennes** (Rogue BTS / IMSI-catchers) grâce à un moteur de notation de menaces — le tout croisé avec le **registre officiel ANFR** (825 000+ sites réels de France 🇫🇷).
 
 > 🔒 **Cadre strictement passif et légal** : aucune émission, aucune interception de contenu, aucune interférence. On observe uniquement ce qui est diffusé publiquement par le réseau.
+
+---
+
+## 🖼️ Aperçu
+
+<div align="center">
+
+**🗺️ Carte & détecteur de Rogue BTS**
+
+<img src="https://static.prod-images.emergentagent.com/jobs/884e4df3-264f-4c92-9d9f-2752ab90e1a3/images/02922fe1a4208eac841b884fea3c51aa0a63867fab4dca5f4ec9346c0c8cd914.jpeg" alt="Carte & détecteur" width="80%" />
+
+**🔥 Carte de chaleur des détections d'IMSI-catchers**
+
+<img src="https://static.prod-images.emergentagent.com/jobs/884e4df3-264f-4c92-9d9f-2752ab90e1a3/images/e147097095b2c5aa115439f01595ba06b97dce2a7d6b836680239e03919473f8.jpeg" alt="Carte de chaleur" width="80%" />
+
+<sub>💡 Aperçus de l'interface. Déposez vos propres captures dans <code>docs/screenshots/</code> pour les afficher ici.</sub>
+
+</div>
 
 ---
 
@@ -96,6 +119,10 @@ Le badge **RTL-SDR** passe au vert 🟢 → créez une session → **Démarrer**
 ## ⚖️ Avertissement légal
 
 Cet outil est destiné **exclusivement** à l'analyse passive autorisée, à des fins de recherche, de sécurité défensive et de sensibilisation. Le respect de la réglementation locale relève de la responsabilité de l'utilisateur. **Aucune émission, aucune interception de communications.**
+
+## 📄 Licence
+
+Distribué sous licence **MIT** — voir [`LICENSE`](./LICENSE).
 
 <div align="center">
 
