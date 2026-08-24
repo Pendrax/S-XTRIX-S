@@ -77,6 +77,12 @@ Sur demande utilisateur : « aucun module de simulation et aucune donnée fausse
 - **UI** : nouveau bloc « Synchronisation temps réel » dans `XtrixDialog` (toggle, intervalle, session cible, indicateur LIVE, dernière synchro, mention persistance). Badge global **⚡ LIVE** pulsant dans `TopBar` quand actif (`realtime-badge`).
 - Validé : activation → session dédiée créée + boucle active ; **reprise confirmée après redémarrage backend** (running:true) ; désactivation ; UI rendue. Données de démo purgées après test.
 
+## Bug fix — 2026-06 (itération 10) : carte grise/blanche au zoom
+- **Symptôme** (signalé) : au zoom de la carte (toutes pages, PC + mobile), les tuiles devenaient grises/blanches ou la carte ne remplissait plus la zone.
+- **Cause** : zoom non plafonné (au-delà du zoom natif OSM 19 → tuiles inexistantes = blanc) + conteneur Leaflet non recalculé lors des changements de taille (zoom navigateur, resize, viewport mobile).
+- **Correctif** (`MapView.jsx`, composant partagé par toutes les cartes) : `maxZoom=19` (MapContainer + TileLayer), `maxNativeZoom=19`, `keepBuffer=4`, et composant `MapAutoSize` appelant `map.invalidateSize()` via `ResizeObserver` + events `resize`/`orientationchange` + timers.
+- **Vérifié par le testing agent (iteration_7.json)** : 100% des tuiles chargées à tous les zooms et après tous les redimensionnements, zoom plafonné à 19, aucune régression (heatmap, Map & Cells).
+
 ## Backlog / À venir (mis à jour)
 - P1: Détection lost/reappear plus fine, scoring d'anomalies radio, rapports PDF/CSV.
 - P1: Rejouabilité temporelle (slider replay) des observations.

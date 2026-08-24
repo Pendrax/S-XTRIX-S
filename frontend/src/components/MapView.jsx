@@ -50,16 +50,45 @@ function HeatLayer({ points = [] }) {
   return null;
 }
 
+// Keeps the Leaflet canvas in sync with its container across zoom / resize /
+// browser-zoom / mobile viewport changes (fixes grey / missing tiles).
+function MapAutoSize() {
+  const map = useMap();
+  useEffect(() => {
+    const invalidate = () => map.invalidateSize({ animate: false });
+    const t0 = setTimeout(invalidate, 150);
+    const t1 = setTimeout(invalidate, 600);
+    let raf = 0;
+    const onResize = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(invalidate); };
+    const container = map.getContainer();
+    const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(onResize) : null;
+    if (ro) ro.observe(container);
+    window.addEventListener("resize", onResize);
+    window.addEventListener("orientationchange", onResize);
+    return () => {
+      clearTimeout(t0); clearTimeout(t1); cancelAnimationFrame(raf);
+      if (ro) ro.disconnect();
+      window.removeEventListener("resize", onResize);
+      window.removeEventListener("orientationchange", onResize);
+    };
+  }, [map]);
+  return null;
+}
+
 export function MapView({ cells = [], points = [], onSelect, center, livePos, gpsTrack = [], follow, anfrSites = [], securityByKey = null, colorByKey = null, threatFlags = [], heatPoints = null }) {
   const c = center || (livePos ? [livePos.lat, livePos.lon] : (points[0] ? [points[0].lat, points[0].lon] : [48.8566, 2.3522]));
 
   return (
-    <MapContainer center={c} zoom={13} className="h-full w-full" zoomControl={true} data-testid="leaflet-map">
+    <MapContainer center={c} zoom={13} minZoom={3} maxZoom={19} className="h-full w-full" zoomControl={true} data-testid="leaflet-map">
       <TileLayer
         url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
         attribution='&copy; OpenStreetMap'
         className="dark-tiles"
+        maxZoom={19}
+        maxNativeZoom={19}
+        keepBuffer={4}
       />
+      <MapAutoSize />
       <Recenter center={center} />
       {follow && livePos && <Follow pos={livePos} />}
       {heatPoints && heatPoints.length > 0 && <HeatLayer points={heatPoints} />}

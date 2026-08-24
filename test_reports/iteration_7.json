@@ -1,0 +1,23 @@
+{
+  "summary": "Frontend-only validation of the Leaflet map zoom/resize bug fix in the shared MapView component. Tested on /correlations and /map (Map & Cells after creating a session). Ran zoom-in (14x button + wheel), zoom-out to min, and viewport resizes (1920x1080 -> 1400x900 -> 900x600 -> back). Measured img.leaflet-tile vs img.leaflet-tile-loaded, tile zoom levels parsed from tile URLs, and map container dimensions. Also verified the heat-toggle regression on /correlations. All scenarios show 100% tiles loaded and zoom is correctly capped at 19; container width/height updates on resize (MapAutoSize invalidateSize working).",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "test_report_links": [],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "MapView.jsx: fix works as intended (maxZoom=19, maxNativeZoom=19, keepBuffer=4, ResizeObserver-based invalidateSize).",
+    "Minor: data-testid='leaflet-map' is set on MapContainer but Leaflet wraps content in nested divs; the attribute survives on the outer .leaflet-container. Selector works, no change required.",
+    "Consider throttling the ResizeObserver callback (rAF is used, OK) — current implementation looks fine."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "N/A", "frontend": "100%"},
+  "seed_data_creation": "Created one session named 'TEST_map_zoom' via [data-testid=new-session-btn] to enable /map testing.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Zoom/resize bug fix verified on /correlations and /map. Measured tile load ratios: zoom_max=100% (24/24 @ z=19), wheel_zoom=100% (24/24 @ z=19), zoom_min=100% (28/28 @ z=8), resize 1400x900=100%, resize 900x600=100%, resize back to 1920x1080=100%. Map & Cells: zoom_max=100% (28/28 @ z=19), resize=100%. Heat toggle regression: no tile loss. Zoom does not exceed 19 (verified from tile URLs).",
+  "rca of the issue": "N/A - bug fix confirmed."
+}
