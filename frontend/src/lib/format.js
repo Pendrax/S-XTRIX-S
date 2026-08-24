@@ -1,0 +1,61 @@
+export const OPERATOR_COLORS = {
+  "Orange": "#F97316",
+  "SFR": "#EF4444",
+  "Free Mobile": "#6366F1",
+  "Bouygues Telecom": "#06B6D4",
+};
+
+export function operatorColor(name) {
+  return OPERATOR_COLORS[name] || "#A1A1AA";
+}
+
+export function confidenceColor(c) {
+  if (c >= 0.7) return "#10B981";
+  if (c >= 0.4) return "#F59E0B";
+  return "#EF4444";
+}
+
+export function confidenceLabel(c) {
+  if (c >= 0.7) return "Élevée";
+  if (c >= 0.4) return "Moyenne";
+  return "Indicative";
+}
+
+export const EVENT_META = {
+  new_cell: { label: "Nouvelle cellule", color: "#F59E0B", icon: "PlusCircle" },
+  arfcn_change: { label: "Changement ARFCN", color: "#06B6D4", icon: "ArrowsClockwise" },
+  power_shift: { label: "Variation puissance", color: "#A78BFA", icon: "WaveSine" },
+  lost: { label: "Perte cellule", color: "#EF4444", icon: "WifiSlash" },
+  reappear: { label: "Réapparition", color: "#10B981", icon: "WifiHigh" },
+  duplicate_merged: { label: "Doublon fusionné", color: "#71717A", icon: "Copy" },
+};
+
+export function powerColor(dbm) {
+  if (dbm >= -70) return "#10B981";
+  if (dbm >= -90) return "#F59E0B";
+  return "#EF4444";
+}
+
+export function fmtTime(iso) {
+  if (!iso) return "--:--:--";
+  try {
+    return new Date(iso).toLocaleTimeString("fr-FR", { hour12: false });
+  } catch {
+    return iso;
+  }
+}
+
+export function fmtDate(iso) {
+  if (!iso) return "—";
+  try {
+    return new Date(iso).toLocaleString("fr-FR", { hour12: false });
+  } catch {
+    return iso;
+  }
+}
+
+export function fmtBytes(n) {
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
+  return `${(n / 1024 / 1024).toFixed(2)} MB`;
+}

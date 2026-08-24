@@ -1,0 +1,376 @@
+import os
+import time
+import socket
+import shutil
+import asyncio
+import logging
+from datetime import datetime
+from typing import List, Optional
+
+from fastapi import FastAPI, APIRouter, HTTPException, UploadFile, File, Body
+from fastapi.responses import FileResponse
+from starlette.middleware.cors import CORSMiddleware
+
+from db import db, client, now_iso, ARTIFACT_DIR
+from models import (Session, SessionCreate, MeasurementPoint, MeasurementPointCreate,
+                    Artifact)
+from scan_engine import manager, ingest_observation
+from importers import parse_content
+from pcap import write_pcap, build_gsmtap, _wrap_udp_ip_eth, GSMTAP_PORT
+
+logging.basicConfig(level=logging.INFO,
+                    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
+logger = logging.getLogger(__name__)
+
+app = FastAPI(title="SDR Passive Recon")
+api = APIRouter(prefix="/api")
+
+
+# ---------------- Health / Hardware ----------------
+@api.get("/")
+async def root():
+    return {"message": "SDR Passive Recon API", "status": "ok"}
+
+
+@api.get("/hardware")
+async def hardware():
+    rtl = shutil.which("rtl_test") is not None or shutil.which("rtl_sdr") is not None
+    grgsm = shutil.which("grgsm_livemon") is not None
+    ws = shutil.which("wireshark") is not None or shutil.which("tshark") is not None
+    return {
+        "rtl_sdr": {
+            "detected": rtl,
+            "adapter": "MockRTLSDR (simulateur)" if not rtl else "RTL-SDR matériel",
+            "note": "Aucun matériel détecté — mode simulateur actif" if not rtl
+                    else "RTL-SDR prêt",
+        },
+        "gps": {"detected": False, "note": "Saisie manuelle du point de mesure"},
+        "grgsm": {"detected": grgsm},
+        "wireshark": {"detected": ws},
+        "gsmtap_port": GSMTAP_PORT,
+        "opencellid": bool(os.environ.get("OPENCELLID_API_KEY")),
+    }
+
+
+# ---------------- Sessions ----------------
+@api.post("/sessions", response_model=Session)
+async def create_session(payload: SessionCreate):
+    s = Session(name=payload.name, hardware=payload.hardware, sample_rate=payload.sample_rate,
+                gain=payload.gain, bands=payload.bands, notes=payload.notes)
+    await db.sessions.insert_one(s.model_dump())
+    if payload.measurement_point:
+        mp = payload.measurement_point
+        point = MeasurementPoint(session_id=s.id, name=mp.get("name", "Point de mesure"),
+                                 lat=float(mp["lat"]), lon=float(mp["lon"]),
+                                 source=mp.get("source", "manual"), notes=mp.get("notes", ""))
+        await db.points.insert_one(point.model_dump())
+    return s
+
+
+@api.get("/sessions", response_model=List[Session])
+async def list_sessions():
+    docs = await db.sessions.find({}, {"_id": 0}).sort("created_at", -1).to_list(500)
+    for d in docs:
+        d["status"] = "running" if manager.is_running(d["id"]) else d.get("status", "idle")
+    return docs
+
+
+@api.get("/sessions/{session_id}")
+async def get_session(session_id: str):
+    s = await db.sessions.find_one({"id": session_id}, {"_id": 0})
+    if not s:
+        raise HTTPException(404, "Session introuvable")
+    s["status"] = "running" if manager.is_running(session_id) else s.get("status", "idle")
+    points = await db.points.find({"session_id": session_id}, {"_id": 0}).to_list(200)
+    return {"session": s, "points": points}
+
+
+@api.delete("/sessions/{session_id}")
+async def delete_session(session_id: str):
+    await manager.stop(session_id)
+    await db.sessions.delete_one({"id": session_id})
+    await db.observations.delete_many({"session_id": session_id})
+    await db.events.delete_many({"session_id": session_id})
+    await db.points.delete_many({"session_id": session_id})
+    await db.cells.update_many({}, {"$pull": {"session_ids": session_id}})
+    await db.cells.delete_many({"session_ids": {"$size": 0}})
+    return {"deleted": session_id}
+
+
+@api.post("/sessions/{session_id}/start")
+async def start_session(session_id: str):
+    s = await db.sessions.find_one({"id": session_id}, {"_id": 0})
+    if not s:
+        raise HTTPException(404, "Session introuvable")
+    await db.sessions.update_one({"id": session_id},
+                                 {"$set": {"status": "running", "started_at": now_iso()}})
+    await manager.start(session_id)
+    return {"status": "running"}
+
+
+@api.post("/sessions/{session_id}/stop")
+async def stop_session(session_id: str):
+    await manager.stop(session_id)
+    await db.sessions.update_one({"id": session_id},
+                                 {"$set": {"status": "stopped", "stopped_at": now_iso()}})
+    await live.stop(session_id)
+    return {"status": "stopped"}
+
+
+@api.get("/sessions/{session_id}/summary")
+async def session_summary(session_id: str):
+    s = await db.sessions.find_one({"id": session_id}, {"_id": 0})
+    if not s:
+        raise HTTPException(404, "Session introuvable")
+    cells = await db.cells.find({"session_ids": session_id}, {"_id": 0}).to_list(2000)
+    by_op = {}
+    for c in cells:
+        by_op[c["operator"]] = by_op.get(c["operator"], 0) + 1
+    active = sum(1 for c in cells if c.get("status") == "active")
+    return {
+        "session_id": session_id,
+        "cells_total": len(cells),
+        "cells_active": active,
+        "cells_lost": len(cells) - active,
+        "by_operator": by_op,
+        "stats": s.get("stats", {}),
+        "running": manager.is_running(session_id),
+    }
+
+
+# ---------------- Measurement points ----------------
+@api.post("/points", response_model=MeasurementPoint)
+async def add_point(payload: MeasurementPointCreate):
+    p = MeasurementPoint(**payload.model_dump())
+    await db.points.insert_one(p.model_dump())
+    return p
+
+
+@api.get("/sessions/{session_id}/points", response_model=List[MeasurementPoint])
+async def get_points(session_id: str):
+    return await db.points.find({"session_id": session_id}, {"_id": 0}).sort("created_at", -1).to_list(500)
+
+
+# ---------------- Observations ----------------
+@api.get("/sessions/{session_id}/observations")
+async def get_observations(session_id: str, limit: int = 200, since: Optional[str] = None):
+    q = {"session_id": session_id}
+    if since:
+        q["timestamp"] = {"$gt": since}
+    docs = await db.observations.find(q, {"_id": 0}).sort("timestamp", -1).to_list(limit)
+    return list(reversed(docs))
+
+
+# ---------------- Cells ----------------
+@api.get("/cells")
+async def get_cells(session_id: Optional[str] = None, operator: Optional[str] = None,
+                    status: Optional[str] = None, arfcn: Optional[int] = None,
+                    min_confidence: float = 0.0, q: Optional[str] = None):
+    query = {}
+    if session_id:
+        query["session_ids"] = session_id
+    if operator:
+        query["operator"] = operator
+    if status:
+        query["status"] = status
+    if arfcn is not None:
+        query["arfcn"] = arfcn
+    if min_confidence > 0:
+        query["confidence"] = {"$gte": min_confidence}
+    docs = await db.cells.find(query, {"_id": 0, "point_stats": 0}).sort("last_seen", -1).to_list(3000)
+    if q:
+        ql = q.lower()
+        docs = [d for d in docs if ql in str(d.get("cell_id")) or ql in str(d.get("lac"))
+                or ql in d.get("operator", "").lower() or ql in d.get("cell_key", "")]
+    return docs
+
+
+@api.get("/cells/{cell_key}")
+async def get_cell(cell_key: str):
+    c = await db.cells.find_one({"cell_key": cell_key}, {"_id": 0, "point_stats": 0})
+    if not c:
+        raise HTTPException(404, "Cellule introuvable")
+    return c
+
+
+@api.get("/cells/{cell_key}/power")
+async def cell_power(cell_key: str, limit: int = 120):
+    docs = await db.observations.find({"cell_key": cell_key}, {"_id": 0, "timestamp": 1, "power_dbm": 1}) \
+        .sort("timestamp", -1).to_list(limit)
+    return list(reversed(docs))
+
+
+# ---------------- Events ----------------
+@api.get("/events")
+async def get_events(session_id: Optional[str] = None, type: Optional[str] = None,
+                     severity: Optional[str] = None, since: Optional[str] = None,
+                     limit: int = 200):
+    q = {}
+    if session_id:
+        q["session_id"] = session_id
+    if type:
+        q["type"] = type
+    if severity:
+        q["severity"] = severity
+    if since:
+        q["timestamp"] = {"$gt": since}
+    docs = await db.events.find(q, {"_id": 0}).sort("timestamp", -1).to_list(limit)
+    return docs
+
+
+# ---------------- Import ----------------
+@api.post("/sessions/{session_id}/import")
+async def import_file(session_id: str, file: UploadFile = File(...)):
+    s = await db.sessions.find_one({"id": session_id}, {"_id": 0})
+    if not s:
+        raise HTTPException(404, "Session introuvable")
+    content = (await file.read()).decode("utf-8", errors="ignore")
+    rows = parse_content(file.filename, content)
+    if not rows:
+        raise HTTPException(400, "Aucune observation exploitable dans le fichier")
+    point = await db.points.find_one({"session_id": session_id}, {"_id": 0},
+                                     sort=[("created_at", -1)])
+    for o in rows:
+        await ingest_observation(session_id, o, point)
+    return {"imported": len(rows), "filename": file.filename}
+
+
+# ---------------- Export PCAP ----------------
+@api.post("/sessions/{session_id}/export/pcap")
+async def export_pcap(session_id: str):
+    obs = await db.observations.find({"session_id": session_id}, {"_id": 0}).sort("timestamp", 1).to_list(50000)
+    if not obs:
+        raise HTTPException(400, "Aucune observation à exporter")
+    packets = []
+    for i, o in enumerate(obs):
+        try:
+            ts = datetime.fromisoformat(o["timestamp"]).timestamp()
+        except Exception:
+            ts = time.time() + i
+        packets.append({"arfcn": o["arfcn"], "power_dbm": o["power_dbm"], "frame_number": i * 51,
+                        "mcc": o["mcc"], "mnc": o["mnc"], "lac": o["lac"],
+                        "cell_id": o["cell_id"], "ts": ts})
+    fname = f"session_{session_id[:8]}_{int(time.time())}.pcap"
+    path = ARTIFACT_DIR / fname
+    n = write_pcap(str(path), packets)
+    art = Artifact(session_id=session_id, type="pcap", filename=fname,
+                   size=path.stat().st_size, packets=n)
+    await db.artifacts.insert_one(art.model_dump())
+    await db.sessions.update_one({"id": session_id}, {"$inc": {"stats.packets": n}})
+    return art.model_dump()
+
+
+@api.get("/sessions/{session_id}/artifacts")
+async def list_artifacts(session_id: str):
+    return await db.artifacts.find({"session_id": session_id}, {"_id": 0}).sort("created_at", -1).to_list(200)
+
+
+@api.get("/artifacts/{artifact_id}/download")
+async def download_artifact(artifact_id: str):
+    art = await db.artifacts.find_one({"id": artifact_id}, {"_id": 0})
+    if not art:
+        raise HTTPException(404, "Artefact introuvable")
+    path = ARTIFACT_DIR / art["filename"]
+    if not path.exists():
+        raise HTTPException(404, "Fichier absent")
+    return FileResponse(str(path), media_type="application/vnd.tcpdump.pcap", filename=art["filename"])
+
+
+# ---------------- Live GSMTAP UDP stream ----------------
+class LiveStreamer:
+    def __init__(self):
+        self._tasks = {}
+        self._state = {}
+
+    def status(self, session_id):
+        st = self._state.get(session_id)
+        running = session_id in self._tasks and not self._tasks[session_id].done()
+        return {"running": running, **(st or {"packets_sent": 0, "host": None, "port": None})}
+
+    async def start(self, session_id, host, port):
+        await self.stop(session_id)
+        self._state[session_id] = {"packets_sent": 0, "host": host, "port": port,
+                                   "last": None, "error": None}
+        self._tasks[session_id] = asyncio.create_task(self._loop(session_id, host, port))
+
+    async def stop(self, session_id):
+        t = self._tasks.pop(session_id, None)
+        if t:
+            t.cancel()
+
+    async def _loop(self, session_id, host, port):
+        sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        last_ts = now_iso()
+        try:
+            while True:
+                obs = await db.observations.find(
+                    {"session_id": session_id, "timestamp": {"$gt": last_ts}}, {"_id": 0}
+                ).sort("timestamp", 1).to_list(200)
+                for i, o in enumerate(obs):
+                    last_ts = o["timestamp"]
+                    g = build_gsmtap(o["arfcn"], int(round(o["power_dbm"])), i * 51,
+                                     o["mcc"], o["mnc"], o["lac"], o["cell_id"])
+                    try:
+                        sock.sendto(g, (host, port))  # raw GSMTAP payload to UDP/4729
+                        self._state[session_id]["packets_sent"] += 1
+                        self._state[session_id]["last"] = last_ts
+                    except Exception as e:
+                        self._state[session_id]["error"] = str(e)
+                await asyncio.sleep(1.0)
+        except asyncio.CancelledError:
+            pass
+        finally:
+            sock.close()
+
+
+live = LiveStreamer()
+
+
+@api.post("/sessions/{session_id}/live/start")
+async def live_start(session_id: str, body: dict = Body(default={})):
+    host = body.get("host", "127.0.0.1")
+    port = int(body.get("port", GSMTAP_PORT))
+    await live.start(session_id, host, port)
+    return live.status(session_id)
+
+
+@api.post("/sessions/{session_id}/live/stop")
+async def live_stop(session_id: str):
+    await live.stop(session_id)
+    return live.status(session_id)
+
+
+@api.get("/sessions/{session_id}/live/status")
+async def live_status(session_id: str):
+    return live.status(session_id)
+
+
+# ---------------- Compare sessions ----------------
+@api.get("/compare")
+async def compare(session_a: str, session_b: str):
+    a = await db.cells.find({"session_ids": session_a}, {"_id": 0, "point_stats": 0}).to_list(3000)
+    b = await db.cells.find({"session_ids": session_b}, {"_id": 0, "point_stats": 0}).to_list(3000)
+    ka = {c["cell_key"] for c in a}
+    kb = {c["cell_key"] for c in b}
+    return {
+        "session_a": session_a, "session_b": session_b,
+        "count_a": len(a), "count_b": len(b),
+        "common": sorted(ka & kb),
+        "only_a": sorted(ka - kb),
+        "only_b": sorted(kb - ka),
+        "cells_a": {c["cell_key"]: c for c in a},
+        "cells_b": {c["cell_key"]: c for c in b},
+    }
+
+
+app.include_router(api)
+app.add_middleware(
+    CORSMiddleware, allow_credentials=True,
+    allow_origins=os.environ.get('CORS_ORIGINS', '*').split(','),
+    allow_methods=["*"], allow_headers=["*"],
+)
+
+
+@app.on_event("shutdown")
+async def shutdown_db_client():
+    client.close()

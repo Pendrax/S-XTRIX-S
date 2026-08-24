@@ -1,0 +1,76 @@
+{
+  "theme": "dark",
+  "archetype": "TACTICAL MINIMALISM (Performance Pro adapted for SIGINT/Telemetry)",
+  "typography": {
+    "headings": "IBM Plex Sans",
+    "body": "IBM Plex Sans",
+    "mono": "JetBrains Mono",
+    "strategy": "IBM Plex Sans for clean UI hierarchy. JetBrains Mono specifically for all telemetry data, frequencies, MAC addresses, and tabular numbers to ensure vertical alignment. Headings strictly avoid Inter. Weights used: 400, 500, 600."
+  },
+  "colors": {
+    "background": "#09090B",
+    "surface": "#121214",
+    "surface_elevated": "#1C1C1F",
+    "border": "rgba(255,255,255,0.08)",
+    "text_primary": "#FFFFFF",
+    "text_secondary": "#A1A1AA",
+    "accent_primary": "#007AFF",
+    "signals": {
+      "trusted": "#10B981",
+      "unknown": "#F59E0B",
+      "alert": "#EF4444",
+      "active": "#06B6D4"
+    },
+    "strategy": "Deep Obsidian background with subtle surface lightness steps. No shadows used; elevation is created via background lightness and 1px borders. Color is strictly functional, representing signal states."
+  },
+  "visual_enhancers": {
+    "borders": "1px solid border on all panels for a technical grid look.",
+    "radius": "rounded-sm (2px to 4px max). Brutalist, tactical feel.",
+    "effects": "No soft shadows. 'Inner Glow' highlights using box-shadow for active states. 'Tracing Beam' inspired borders for critical live-scan alerts.",
+    "glassmorphism": "Used only for floating map controls or sticky table headers (bg-black/60 with backdrop-blur-md and bottom border)."
+  },
+  "layouts": {
+    "strategy": "High Density Grid (Bento Grid Protocol - Mode B). 100% viewport utilization for analyst dashboard.",
+    "app_shell": "Sidebar navigation (collapsed to icons for space) + top action bar + main content area. App spans 100vh without scrolling on body (panels scroll internally).",
+    "views": {
+      "live_scan": "Split view: Top section for control panel (Start/Stop, Hardware config), Bottom section split between Live Signal Console (Terminal-like) and Compact Timeline of events.",
+      "map_cells": "Full-height Leaflet Map taking 100% space. Floating search/filter controls. A Slide-over Side Panel (w-96) on the right for Cell Detail View.",
+      "session_replay": "Table-first design. Dense data table for past sessions, PCAP/GSMTAP export controls at the top, timeline slider for replay."
+    },
+    "spacing": "Tight padding inside data components (p-2 to p-4). Generous margin only between major distinct panels. 1px borders collapsing like a spreadsheet."
+  },
+  "components": {
+    "navigation": "Left sidebar (w-16) with Phosphor Icons. Active state gets a 2px left border accent.",
+    "side_panel": "Fixed to right side. Used for Cell Details. Contains tabs for Metadata, Power Graph, PCAP Actions.",
+    "timeline": "Compact vertical timeline. Bullet points color-coded by event type (New Cell, Power Shift, Lost).",
+    "data_table": "Dense (py-1 px-2 cells). Sticky headers. Monospace font for data columns.",
+    "map": "Leaflet + OpenStreetMap in Dark Mode (using CartoDB Dark Matter tiles or CSS invert/filter trick on OSM).",
+    "buttons": "Tactical buttons. Flat background, sharp edges, distinct hover states (e.g., hover:bg-white/10). Primary actions (Start Scan) use solid accent color."
+  },
+  "motion": {
+    "strategy": "Minimalist. Zero bounciness. Instant or very fast (100-150ms) transitions.",
+    "micro_interactions": "Hover states on table rows (bg-surface_elevated). Blinking dot for 'Live' recording status."
+  },
+  "media": {
+    "icons_library": "Phosphor Icons (for dense dashboards and technical feel)",
+    "images": "Not applicable for this local analyst tool. No stock photos needed. All data-driven."
+  },
+  "accessibility": {
+    "contrast": "Text meets APCA and WCAG AA standards. Large text 3:1, Normal text 4.5:1. Red/Green alerts have distinct icons/shapes to support color-blind users.",
+    "testing": "All interactive elements must include data-testid. E.g., data-testid='start-scan-btn'."
+  },
+  "3d_libraries": {
+    "strategy": "Not required. Focus on 2D Maps (Leaflet) and fast charts (Recharts) for power signals."
+  },
+  "UNIVERSAL_GUIDELINES_FOR_MAIN_AGENT": [
+    "DO NOT center align the app container. No .App { text-align: center; }.",
+    "Prioritize Recharts for signal power graphs. Use area charts with gradient fill to zero.",
+    "Use Leaflet (react-leaflet) for map. Use a dark tile provider if possible or apply `filter: invert(100%) hue-rotate(180deg) brightness(95%) contrast(90%);` to standard OSM tiles.",
+    "Tables should be dense: use smaller text (text-sm) and tight padding.",
+    "Use Phosphor Icons (yarn add @phosphor-icons/react).",
+    "Never use generic Vercel/Stripe looking components. Tactical, technical, rigid UI.",
+    "Use CSS Grid heavily for structural layout (e.g., grid-cols-12, h-screen).",
+    "No transparent backgrounds on dropdowns or overlays. Always use solid #121214 + border.",
+    "Include 'data-testid' on all actionable elements."
+  ]
+}

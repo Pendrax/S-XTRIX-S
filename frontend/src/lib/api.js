@@ -1,0 +1,45 @@
+import axios from "axios";
+
+const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
+export const API = `${BACKEND_URL}/api`;
+
+const client = axios.create({ baseURL: API });
+
+export const api = {
+  hardware: () => client.get("/hardware").then((r) => r.data),
+
+  listSessions: () => client.get("/sessions").then((r) => r.data),
+  createSession: (payload) => client.post("/sessions", payload).then((r) => r.data),
+  getSession: (id) => client.get(`/sessions/${id}`).then((r) => r.data),
+  deleteSession: (id) => client.delete(`/sessions/${id}`).then((r) => r.data),
+  startSession: (id) => client.post(`/sessions/${id}/start`).then((r) => r.data),
+  stopSession: (id) => client.post(`/sessions/${id}/stop`).then((r) => r.data),
+  summary: (id) => client.get(`/sessions/${id}/summary`).then((r) => r.data),
+
+  addPoint: (payload) => client.post("/points", payload).then((r) => r.data),
+  getPoints: (id) => client.get(`/sessions/${id}/points`).then((r) => r.data),
+
+  observations: (id, limit = 200) =>
+    client.get(`/sessions/${id}/observations`, { params: { limit } }).then((r) => r.data),
+
+  cells: (params = {}) => client.get("/cells", { params }).then((r) => r.data),
+  cell: (key) => client.get(`/cells/${key}`).then((r) => r.data),
+  cellPower: (key) => client.get(`/cells/${key}/power`).then((r) => r.data),
+
+  events: (params = {}) => client.get("/events", { params }).then((r) => r.data),
+
+  importFile: (id, formData) =>
+    client.post(`/sessions/${id}/import`, formData, {
+      headers: { "Content-Type": "multipart/form-data" },
+    }).then((r) => r.data),
+
+  exportPcap: (id) => client.post(`/sessions/${id}/export/pcap`).then((r) => r.data),
+  artifacts: (id) => client.get(`/sessions/${id}/artifacts`).then((r) => r.data),
+  downloadUrl: (artifactId) => `${API}/artifacts/${artifactId}/download`,
+
+  liveStart: (id, body) => client.post(`/sessions/${id}/live/start`, body).then((r) => r.data),
+  liveStop: (id) => client.post(`/sessions/${id}/live/stop`).then((r) => r.data),
+  liveStatus: (id) => client.get(`/sessions/${id}/live/status`).then((r) => r.data),
+
+  compare: (a, b) => client.get("/compare", { params: { session_a: a, session_b: b } }).then((r) => r.data),
+};
