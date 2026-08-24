@@ -8,10 +8,13 @@ Ubuntu host with an RTL-SDR the same interface would be backed by gr-gsm output
 import asyncio
 import math
 import random
+import shutil
+import subprocess
 from typing import Dict, Optional
 
 from db import db, now_iso, utcnow
 from enrichment import operator_name, enrich_cell
+from importers import parse_grgsm
 
 LOST_THRESHOLD_S = 12
 POWER_SHIFT_DB = 12
@@ -204,6 +207,65 @@ class MockRTLSDR:
             c["frequency_mhz"] = f(c["arfcn"])
 
 
+def detect_rtlsdr() -> bool:
+    """Return True if a real RTL-SDR device is present (via rtl_test)."""
+    if not shutil.which("rtl_test"):
+        return False
+    out = ""
+    try:
+        r = subprocess.run(["rtl_test", "-t"], capture_output=True, timeout=5, text=True)
+        out = (r.stdout or "") + (r.stderr or "")
+    except subprocess.TimeoutExpired as e:
+        for chunk in (e.stdout, e.stderr, getattr(e, "output", None)):
+            if chunk:
+                out += chunk.decode(errors="ignore") if isinstance(chunk, bytes) else str(chunk)
+    except Exception:
+        return False
+    return ("Found" in out) and ("No supported devices" not in out)
+
+
+def hardware_ready() -> bool:
+    """Real scan requires both an RTL-SDR device and gr-gsm's grgsm_scanner."""
+    return detect_rtlsdr() and shutil.which("grgsm_scanner") is not None
+
+
+class RealRTLSDR:
+    """Drives a real RTL-SDR via gr-gsm (grgsm_scanner) for passive GSM cell scan.
+
+    Runs grgsm_scanner per configured band each sweep and parses the detected
+    cells into the same observation schema used by the simulator, so the whole
+    downstream pipeline (cells / events / PCAP / map) is identical.
+    """
+
+    def __init__(self, session: dict, point: dict):
+        self.bands = session.get("bands") or ["GSM900"]
+        self.gain = session.get("gain")
+        self.point = point
+        self.errors = 0
+
+    async def sweep(self) -> list:
+        out = []
+        for band in self.bands:
+            cmd = ["grgsm_scanner", "-b", band]
+            if self.gain and str(self.gain).lower() != "auto":
+                cmd += ["-g", str(self.gain)]
+            proc = None
+            try:
+                proc = await asyncio.create_subprocess_exec(
+                    *cmd, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
+                stdout, _ = await asyncio.wait_for(proc.communicate(), timeout=180)
+                out.extend(parse_grgsm(stdout.decode(errors="ignore")))
+                self.errors = 0
+            except Exception:
+                self.errors += 1
+                if proc:
+                    try:
+                        proc.kill()
+                    except Exception:
+                        pass
+        return out
+
+
 class ScanManager:
     def __init__(self):
         self._tasks: Dict[str, asyncio.Task] = {}
@@ -232,16 +294,22 @@ class ScanManager:
                                   notes="Créé automatiquement (pas de GPS)")
             await db.points.insert_one(mp.model_dump())
             point = mp.model_dump()
-        adapter = MockRTLSDR(session, point)
+        mode = session.get("mode", "simulator")
+        hardware = mode == "hardware"
+        adapter = RealRTLSDR(session, point) if hardware else MockRTLSDR(session, point)
         try:
             while True:
                 point = await _get_point(session_id) or point
                 adapter.point = point
-                adapter.maybe_mutate()
-                for o in adapter.sweep():
+                if hardware:
+                    rows = await adapter.sweep()
+                else:
+                    adapter.maybe_mutate()
+                    rows = adapter.sweep()
+                for o in rows:
                     await ingest_observation(session_id, o, point)
                 await self._check_lost(session_id)
-                await asyncio.sleep(2.0)
+                await asyncio.sleep(3.0 if hardware else 2.0)
         except asyncio.CancelledError:
             pass
 

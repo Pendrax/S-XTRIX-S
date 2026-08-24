@@ -14,7 +14,7 @@ from starlette.middleware.cors import CORSMiddleware
 from db import db, client, now_iso, ARTIFACT_DIR
 from models import (Session, SessionCreate, MeasurementPoint, MeasurementPointCreate,
                     Artifact)
-from scan_engine import manager, ingest_observation
+from scan_engine import manager, ingest_observation, detect_rtlsdr, hardware_ready
 from importers import parse_content
 from pcap import write_pcap, build_gsmtap, _wrap_udp_ip_eth, GSMTAP_PORT
 
@@ -34,19 +34,23 @@ async def root():
 
 @api.get("/hardware")
 async def hardware():
-    rtl = shutil.which("rtl_test") is not None or shutil.which("rtl_sdr") is not None
-    grgsm = shutil.which("grgsm_livemon") is not None
+    rtl = detect_rtlsdr()
+    grgsm = shutil.which("grgsm_scanner") is not None
     ws = shutil.which("wireshark") is not None or shutil.which("tshark") is not None
+    can_hw = hardware_ready()
     return {
         "rtl_sdr": {
             "detected": rtl,
-            "adapter": "MockRTLSDR (simulateur)" if not rtl else "RTL-SDR matériel",
-            "note": "Aucun matériel détecté — mode simulateur actif" if not rtl
-                    else "RTL-SDR prêt",
+            "adapter": "RTL-SDR matériel (gr-gsm)" if rtl else "MockRTLSDR (simulateur)",
+            "note": "RTL-SDR prêt" if rtl else "Aucun matériel détecté — mode simulateur uniquement",
         },
         "gps": {"detected": False, "note": "Saisie manuelle du point de mesure"},
         "grgsm": {"detected": grgsm},
         "wireshark": {"detected": ws},
+        "can_use_hardware": can_hw,
+        "hardware_note": None if can_hw else (
+            "Matériel RTL-SDR absent" if not rtl else "grgsm_scanner (gr-gsm) introuvable"
+        ),
         "gsmtap_port": GSMTAP_PORT,
         "opencellid": bool(os.environ.get("OPENCELLID_API_KEY")),
     }
@@ -56,7 +60,7 @@ async def hardware():
 @api.post("/sessions", response_model=Session)
 async def create_session(payload: SessionCreate):
     s = Session(name=payload.name, hardware=payload.hardware, sample_rate=payload.sample_rate,
-                gain=payload.gain, bands=payload.bands, notes=payload.notes)
+                gain=payload.gain, bands=payload.bands, notes=payload.notes, mode=payload.mode)
     await db.sessions.insert_one(s.model_dump())
     if payload.measurement_point:
         mp = payload.measurement_point
@@ -102,6 +106,8 @@ async def start_session(session_id: str):
     s = await db.sessions.find_one({"id": session_id}, {"_id": 0})
     if not s:
         raise HTTPException(404, "Session introuvable")
+    if s.get("mode") == "hardware" and not hardware_ready():
+        raise HTTPException(400, "Matériel RTL-SDR absent — scan réel impossible dans cet environnement")
     await db.sessions.update_one({"id": session_id},
                                  {"$set": {"status": "running", "started_at": now_iso()}})
     await manager.start(session_id)

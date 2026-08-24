@@ -17,6 +17,7 @@ class SessionCreate(BaseModel):
     gain: str = "auto"
     bands: List[str] = Field(default_factory=lambda: ["GSM900"])
     notes: str = ""
+    mode: str = "simulator"
     measurement_point: Optional[Dict[str, Any]] = None
 
 
@@ -25,6 +26,7 @@ class Session(BaseModel):
     id: str = Field(default_factory=new_id)
     name: str
     status: str = "idle"  # idle | running | stopped
+    mode: str = "simulator"  # simulator | hardware
     hardware: str = "RTL-SDR (mock)"
     sample_rate: str = "2.048 MSPS"
     gain: str = "auto"

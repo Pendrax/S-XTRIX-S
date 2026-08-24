@@ -18,6 +18,7 @@ export function TopBar({ title }) {
   const startM = useMutation({
     mutationFn: () => api.startSession(activeId),
     onSuccess: () => { toast.success("Scan démarré"); qc.invalidateQueries({ queryKey: ["sessions"] }); },
+    onError: (e) => toast.error(e?.response?.data?.detail || "Impossible de démarrer le scan"),
   });
   const stopM = useMutation({
     mutationFn: () => api.stopSession(activeId),

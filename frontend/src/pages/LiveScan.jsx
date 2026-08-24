@@ -90,7 +90,7 @@ export default function LiveScan() {
           <UploadSimple size={15} /> Importer gr-gsm / CSV
         </Button>
         <span className="text-[11px] text-muted-foreground mono">
-          {active.hardware} · {active.bands?.join(", ")} · {liveOn ? `LIVE ${liveStatus.host}:${liveStatus.port}` : "flux inactif"}
+          {active.mode === "hardware" ? "RTL-SDR réel" : "Simulateur"} · {active.hardware} · {active.bands?.join(", ")} · {liveOn ? `LIVE ${liveStatus.host}:${liveStatus.port}` : "flux inactif"}
         </span>
       </div>
 

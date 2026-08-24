@@ -1,0 +1,20 @@
+{
+  "summary": "Tested new hardware/simulator MODE feature. Backend: 4/4 pytest passing (GET /api/hardware reports can_use_hardware=false with 'Matériel RTL-SDR absent'; hardware mode session creation OK but start returns HTTP 400 with correct French detail; simulator mode default+explicit both create and produce observations after ~6-8s). Frontend: NewSessionDialog shows mode-simulator (selectable) and mode-hardware (correctly disabled since can_use_hardware=false); creating a simulator session succeeds and LiveScan meta line shows 'Simulateur'. All 7 acceptance criteria from the review request pass.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {"ui_bugs": [], "integration_issues": [], "design_issues": []},
+  "test_report_links": [
+    "/app/backend/tests/test_hardware_mode.py",
+    "/app/test_reports/pytest/hardware_mode.xml"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "server.py hardware() note wording says 'RTL-SDR prêt' when detected but hardware_ready() also requires grgsm; UI could theoretically show enabled if only grgsm missing — currently the hardware_note distinguishes ('grgsm_scanner introuvable') which is fine.",
+    "In this cloud env both rtl and grgsm are absent so can_use_hardware=false — behavior correct."
+  ],
+  "updated_files": ["/app/backend/tests/test_hardware_mode.py"],
+  "success_rate": {"backend": "100%", "frontend": "100%"},
+  "seed_data_creation": "Created and cleaned up TEST_-prefixed sessions during testing.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "The hardware/simulator mode feature is fully working in the cloud env (hardware mode blocked as expected, simulator mode functional). Existing 17 MVP tests from iteration_1 were not re-run per instructions. Demo session 'scan-test' still active with data."
+}
