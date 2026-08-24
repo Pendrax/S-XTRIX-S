@@ -25,6 +25,7 @@ import integrity as crypto
 import security as sec
 import threat as threatmod
 import xtrix
+from net_guard import assert_local_host
 
 logging.basicConfig(level=logging.INFO,
                     format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
@@ -399,6 +400,12 @@ live = LiveStreamer()
 async def live_start(session_id: str, body: dict = Body(default={})):
     host = body.get("host", "127.0.0.1")
     port = int(body.get("port", GSMTAP_PORT))
+    try:
+        assert_local_host(host)  # restrict UDP egress to loopback / private LAN (anti-SSRF)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    if not (1 <= port <= 65535):
+        raise HTTPException(400, "port invalide")
     await live.start(session_id, host, port)
     return live.status(session_id)
 
@@ -693,7 +700,7 @@ async def compare(session_a: str, session_b: str):
 
 app.include_router(api)
 app.add_middleware(
-    CORSMiddleware, allow_credentials=True,
+    CORSMiddleware, allow_credentials=False,
     allow_origins=os.environ.get('CORS_ORIGINS', '*').split(','),
     allow_methods=["*"], allow_headers=["*"],
 )

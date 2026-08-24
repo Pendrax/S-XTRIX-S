@@ -8,17 +8,44 @@ on-demand sync and continuous background auto-sync per session.
 import asyncio
 import base64
 import json
+import os
 import time
 from datetime import datetime, timezone
 
 import httpx
+from cryptography.fernet import Fernet, InvalidToken
 
 from db import db, now_iso
 from scan_engine import ingest_observation
 from gsm_decoder import freq_for_channel
 from enrichment import operator_name
+from net_guard import assert_public_url
 
 SETTINGS_KEY = "xtrix"
+
+
+def _fernet():
+    key = os.environ.get("XTRIX_SECRET_KEY")
+    return Fernet(key.encode()) if key else None
+
+
+def _enc(pw: str) -> str:
+    f = _fernet()
+    if not f or pw is None:
+        return pw
+    return "enc:" + f.encrypt(pw.encode()).decode()
+
+
+def _dec(stored: str) -> str:
+    if not stored or not stored.startswith("enc:"):
+        return stored  # legacy plaintext (pre-encryption) — used as-is
+    f = _fernet()
+    if not f:
+        raise ValueError("XTRIX_SECRET_KEY manquant : impossible de déchiffrer le mot de passe stocké")
+    try:
+        return f.decrypt(stored[4:].encode()).decode()
+    except InvalidToken as e:
+        raise ValueError("Mot de passe S XTRIX S illisible (clé de chiffrement changée) — reconnectez-vous") from e
 
 
 # ---------------- config storage ----------------
@@ -74,7 +101,7 @@ async def _ensure_token(cfg):
     tok, exp = cfg.get("token"), cfg.get("token_exp")
     if tok and exp and exp - time.time() > 60:
         return tok
-    tok, exp, user = await _login(cfg["base_url"], cfg["email"], cfg["password"])
+    tok, exp, user = await _login(cfg["base_url"], cfg["email"], _dec(cfg["password"]))
     await db.settings.update_one({"key": SETTINGS_KEY},
                                  {"$set": {"token": tok, "token_exp": exp, "user": user}})
     return tok
@@ -82,11 +109,12 @@ async def _ensure_token(cfg):
 
 async def connect(base_url: str, email: str, password: str):
     base_url = (base_url or "").rstrip("/")
+    assert_public_url(base_url)  # SSRF guard: reject internal/private/loopback targets
     tok, exp, user = await _login(base_url, email, password)
     await db.settings.update_one(
         {"key": SETTINGS_KEY},
         {"$set": {"key": SETTINGS_KEY, "base_url": base_url, "email": email,
-                  "password": password, "token": tok, "token_exp": exp, "user": user,
+                  "password": _enc(password), "token": tok, "token_exp": exp, "user": user,
                   "connected_at": now_iso(), "last_error": None}},
         upsert=True,
     )

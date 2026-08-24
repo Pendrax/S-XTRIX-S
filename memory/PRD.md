@@ -88,6 +88,14 @@ Sur demande utilisateur : « aucun module de simulation et aucune donnée fausse
 - **Faux positifs écartés** (volontairement non modifiés, non-bugs) : `create_subprocess_exec(*cmd)` (API sûre sans shell, ≠ builtin `exec()` — nécessaire au RTL-SDR) ; `is None`/`is not None` (recommandé PEP 8, ne pas remplacer par `==`). Refactors de complexité déclinés pour ne pas régresser du code testé.
 - **VRAI BUG corrigé** (500 découvert en régression) : `gsm_decoder.transcribe_cell()` accédait en dur à `control_channel_description`/`rach_control_parameters`/`gprs_indicator`, absents de `real_broadcast` → `KeyError` HTTP 500 sur toute cellule RÉELLE (endpoints `/cells/{ck}/transcript`, page Décodage). Corrigé : accès défensifs `.get()` avec repli « non observé » (aucune fabrication). **Vérifié par le testing agent (iteration_9.json)** : 100% (4/4 backend, /decode + pages OK, 0 erreur console).
 
+## Audit de sécurité + durcissement — 2026-06 (itération 12)
+Audit read-only demandé par l'utilisateur. Correctifs appliqués et **vérifiés par le testing agent (iteration_10.json, 100% backend 15/15 + frontend, aucune régression)** :
+- **SEC-001 SSRF (HIGH)** — `net_guard.assert_public_url()` : `POST /api/xtrix/config` rejette (400) tout `base_url` interne/privé/loopback/metadata (169.254.169.254, localhost, 10.x…) AVANT toute requête sortante. Hôtes publics légitimes (S XTRIX) toujours acceptés.
+- **SEC-003 mot de passe en clair (MEDIUM)** — chiffrement au repos via Fernet (`XTRIX_SECRET_KEY` dans backend/.env) ; `_enc`/`_dec` dans `xtrix.py` ; le mot de passe existant de l'utilisateur a été **migré en chiffré** (round-trip vérifié). Rétro-compatible (legacy plaintext toléré puis ré-encrypté).
+- **SEC-004 egress UDP (LOW)** — `assert_local_host()` : `live/start` n'autorise que loopback/LAN privé (rejet des destinations publiques, +validation du port).
+- **CORS** — `allow_credentials=False` (supprime la combinaison wildcard+credentials).
+- **Risque résiduel assumé — SEC-002 (aucune authentification)** : choix explicite de l'utilisateur (outil local mono-utilisateur). ⚠️ Recommandation forte avant tout déploiement PUBLIC : ajouter un jeton d'accès / restreindre l'accès, sinon n'importe qui atteignant l'URL peut piloter l'app. Non implémenté (contredit l'exigence explicite) — à confirmer par l'utilisateur.
+
 ## Backlog / À venir (mis à jour)
 - P1: Détection lost/reappear plus fine, scoring d'anomalies radio, rapports PDF/CSV.
 - P1: Rejouabilité temporelle (slider replay) des observations.
