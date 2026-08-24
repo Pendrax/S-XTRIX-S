@@ -7,8 +7,9 @@ import { Toaster } from "@/components/ui/sonner";
 import LiveScan from "@/pages/LiveScan";
 import MapCells from "@/pages/MapCells";
 import SessionReplay from "@/pages/SessionReplay";
+import Decoder from "@/pages/Decoder";
 
-const TITLES = { "/live": "Live Scan", "/map": "Map & Cells", "/replay": "Session Replay" };
+const TITLES = { "/live": "Live Scan", "/map": "Map & Cells", "/decode": "Décodage GSM", "/replay": "Session Replay" };
 
 function Shell({ title, children }) {
   return (
@@ -31,6 +32,7 @@ function App() {
             <Route path="/" element={<Navigate to="/live" replace />} />
             <Route path="/live" element={<Shell title={TITLES["/live"]}><LiveScan /></Shell>} />
             <Route path="/map" element={<Shell title={TITLES["/map"]}><MapCells /></Shell>} />
+            <Route path="/decode" element={<Shell title={TITLES["/decode"]}><Decoder /></Shell>} />
             <Route path="/replay" element={<Shell title={TITLES["/replay"]}><SessionReplay /></Shell>} />
           </Routes>
         </BrowserRouter>

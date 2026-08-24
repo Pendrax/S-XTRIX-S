@@ -25,6 +25,12 @@ export const api = {
   cells: (params = {}) => client.get("/cells", { params }).then((r) => r.data),
   cell: (key) => client.get(`/cells/${key}`).then((r) => r.data),
   cellPower: (key) => client.get(`/cells/${key}/power`).then((r) => r.data),
+  cellTranscript: (key) => client.get(`/cells/${key}/transcript`).then((r) => r.data),
+
+  decodeGsmtap: (hex) => client.post("/decode/gsmtap", { hex }).then((r) => r.data),
+  sessionTranscript: (id, limit = 150) =>
+    client.get(`/sessions/${id}/transcript`, { params: { limit } }).then((r) => r.data),
+  transcriptDownloadUrl: (id) => `${API}/sessions/${id}/export/transcript`,
 
   events: (params = {}) => client.get("/events", { params }).then((r) => r.data),
 

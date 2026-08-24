@@ -8,7 +8,7 @@ from datetime import datetime
 from typing import List, Optional
 
 from fastapi import FastAPI, APIRouter, HTTPException, UploadFile, File, Body
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, PlainTextResponse
 from starlette.middleware.cors import CORSMiddleware
 
 from db import db, client, now_iso, ARTIFACT_DIR
@@ -17,6 +17,7 @@ from models import (Session, SessionCreate, MeasurementPoint, MeasurementPointCr
 from scan_engine import manager, ingest_observation, detect_rtlsdr, hardware_ready
 from importers import parse_content
 from pcap import write_pcap, build_gsmtap, _wrap_udp_ip_eth, GSMTAP_PORT
+from gsm_decoder import decode_gsmtap, transcribe_cell, transcript_line, cell_transcript_text
 
 logging.basicConfig(level=logging.INFO,
                     format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
@@ -204,6 +205,52 @@ async def cell_power(cell_key: str, limit: int = 120):
     docs = await db.observations.find({"cell_key": cell_key}, {"_id": 0, "timestamp": 1, "power_dbm": 1}) \
         .sort("timestamp", -1).to_list(limit)
     return list(reversed(docs))
+
+
+@api.get("/cells/{cell_key}/transcript")
+async def cell_transcript(cell_key: str):
+    c = await db.cells.find_one({"cell_key": cell_key}, {"_id": 0, "point_stats": 0})
+    if not c:
+        raise HTTPException(404, "Cellule introuvable")
+    return transcribe_cell(c)
+
+
+# ---------------- GSM decoder / transcription ----------------
+@api.post("/decode/gsmtap")
+async def decode_gsmtap_endpoint(body: dict = Body(...)):
+    hexstr = (body.get("hex") or "").strip().replace(" ", "").replace("\n", "")
+    if not hexstr:
+        raise HTTPException(400, "Champ 'hex' requis")
+    try:
+        data = bytes.fromhex(hexstr)
+    except ValueError:
+        raise HTTPException(400, "Hexadécimal invalide")
+    try:
+        return decode_gsmtap(data)
+    except Exception as e:
+        raise HTTPException(400, f"Décodage impossible: {e}")
+
+
+@api.get("/sessions/{session_id}/transcript")
+async def session_transcript(session_id: str, limit: int = 150):
+    obs = await db.observations.find({"session_id": session_id}, {"_id": 0}) \
+        .sort("timestamp", -1).to_list(limit)
+    return [transcript_line(o) for o in reversed(obs)]
+
+
+@api.get("/sessions/{session_id}/export/transcript")
+async def export_transcript(session_id: str):
+    cells = await db.cells.find({"session_ids": session_id}, {"_id": 0, "point_stats": 0}) \
+        .sort("last_seen", -1).to_list(3000)
+    if not cells:
+        raise HTTPException(400, "Aucune cellule à transcrire")
+    header = (f"=== Transcription passive GSM (BCCH) — session {session_id} ===\n"
+              f"Cellules: {len(cells)}\n"
+              "Portée: métadonnées de diffusion uniquement. Aucun déchiffrement/interception.\n"
+              + "=" * 60 + "\n\n")
+    body = "\n".join(cell_transcript_text(c) for c in cells)
+    return PlainTextResponse(header + body, headers={
+        "Content-Disposition": f'attachment; filename="transcript_{session_id[:8]}.txt"'})
 
 
 # ---------------- Events ----------------
