@@ -7,7 +7,8 @@ import { LiveConsole } from "@/components/LiveConsole";
 import { Timeline } from "@/components/Timeline";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Broadcast, WifiSlash, UploadSimple } from "@phosphor-icons/react";
+import { Switch } from "@/components/ui/switch";
+import { Broadcast, WifiSlash, UploadSimple, CloudArrowDown } from "@phosphor-icons/react";
 import { toast } from "sonner";
 
 export default function LiveScan() {
@@ -35,6 +36,13 @@ export default function LiveScan() {
     queryKey: ["live", id], queryFn: () => api.liveStatus(id),
     enabled: !!id, refetchInterval: 2000,
   });
+  const { data: xtrix } = useQuery({
+    queryKey: ["xtrix-status"], queryFn: api.xtrixStatus, refetchInterval: 6000,
+  });
+  const { data: autosync } = useQuery({
+    queryKey: ["xtrix-autosync", id], queryFn: () => api.xtrixAutosyncStatus(id),
+    enabled: !!id, refetchInterval: 4000,
+  });
 
   const liveOn = liveStatus?.running;
   const liveM = useMutation({
@@ -45,6 +53,20 @@ export default function LiveScan() {
     mutationFn: (fd) => api.importFile(id, fd),
     onSuccess: (r) => { toast.success(`${r.imported} observations importées`); qc.invalidateQueries(); },
     onError: (e) => toast.error(e?.response?.data?.detail || "Import échoué"),
+  });
+  const clearM = useMutation({
+    mutationFn: () => api.clearObservations(id),
+    onSuccess: (r) => { toast.info(`Console vidée (${r.cleared} trames)`); qc.invalidateQueries(); },
+  });
+  const syncM = useMutation({
+    mutationFn: () => api.xtrixSync(id),
+    onSuccess: (r) => { toast.success(`S XTRIX S : ${r.imported}/${r.cells} cellules synchronisées`); qc.invalidateQueries(); },
+    onError: (e) => toast.error(e?.response?.data?.detail || "Synchro S XTRIX S échouée"),
+  });
+  const autosyncM = useMutation({
+    mutationFn: (enabled) => api.xtrixAutosync({ session_id: id, enabled, interval: 15 }),
+    onSuccess: (s) => { qc.invalidateQueries({ queryKey: ["xtrix-autosync", id] }); toast[s.running ? "success" : "info"](s.running ? "Auto-sync S XTRIX S activée (15 s)" : "Auto-sync désactivée"); },
+    onError: (e) => toast.error(e?.response?.data?.detail || "Auto-sync impossible"),
   });
 
   const onFile = (e) => {
@@ -57,6 +79,8 @@ export default function LiveScan() {
 
   if (!active) return <EmptyState />;
   const st = summary?.stats || {};
+  const xtrixConnected = !!xtrix?.connected;
+  const autoOn = !!autosync?.running;
 
   return (
     <div className="flex flex-col h-full p-3 gap-3">
@@ -83,21 +107,38 @@ export default function LiveScan() {
         </div>
       </div>
 
-      <div className="flex items-center gap-2 shrink-0">
+      {/* Sources row: import + S XTRIX sync */}
+      <div className="flex items-center gap-2 shrink-0 flex-wrap">
         <input ref={fileRef} type="file" accept=".csv,.txt,.log" onChange={onFile} className="hidden" data-testid="import-input" />
         <Button data-testid="import-btn" size="sm" variant="outline" className="h-8 gap-1.5 rounded-sm border-border"
           onClick={() => fileRef.current?.click()} disabled={importM.isPending}>
           <UploadSimple size={15} /> Importer gr-gsm / CSV
         </Button>
+
+        <Button data-testid="xtrix-sync-btn" size="sm" variant="outline" className="h-8 gap-1.5 rounded-sm border-border"
+          onClick={() => syncM.mutate()} disabled={!xtrixConnected || syncM.isPending}
+          title={xtrixConnected ? "Récupérer les vraies cellules depuis S XTRIX S" : "Connectez S XTRIX S (barre du haut)"}>
+          <CloudArrowDown size={15} /> {syncM.isPending ? "Synchro…" : "Synchroniser S XTRIX S"}
+        </Button>
+
+        <div className="flex items-center gap-2 h-8 px-2.5 rounded-sm border border-border bg-surface" data-testid="xtrix-autosync-toggle">
+          <span className={`text-[11px] ${autoOn ? "text-signal-trusted" : "text-muted-foreground"}`}>Auto-sync</span>
+          <Switch checked={autoOn} disabled={!xtrixConnected} onCheckedChange={(v) => autosyncM.mutate(v)} data-testid="xtrix-autosync-switch" />
+        </div>
+
         <span className="text-[11px] text-muted-foreground mono">
-          {active.mode === "hardware" ? "RTL-SDR réel" : "Simulateur"} · {active.hardware} · {active.bands?.join(", ")} · {liveOn ? `LIVE ${liveStatus.host}:${liveStatus.port}` : "flux inactif"}
+          RTL-SDR réel · {active.hardware} · {active.bands?.join(", ")}
+          {xtrixConnected ? " · S XTRIX ✓" : ""}
+          {autoOn ? ` · auto ${autosync?.count ?? 0}` : ""}
+          {liveOn ? ` · LIVE ${liveStatus.host}:${liveStatus.port}` : ""}
         </span>
       </div>
 
       {/* Console + Timeline */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-3 flex-1 min-h-0">
         <div className="lg:col-span-2 border border-border bg-surface rounded-sm overflow-hidden min-h-0">
-          <LiveConsole observations={obs} running={running} />
+          <LiveConsole observations={obs} running={running}
+            onClear={obs.length ? () => clearM.mutate() : undefined} />
         </div>
         <div className="border border-border bg-surface rounded-sm overflow-hidden min-h-0">
           <Timeline events={events} />

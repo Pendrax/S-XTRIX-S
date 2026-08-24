@@ -50,5 +50,22 @@ Outil web local mono-utilisateur pour Ubuntu destiné à l'analyse **passive et 
 - P2: Recherche cellules poussée côté Mongo (au-delà du cap 3000), rotation/archivage logs.
 
 ## Notes de déploiement / limites
-- Le vrai scan RTL-SDR et le flux live vers Wireshark ne fonctionnent qu'en exécution locale Ubuntu (gr-gsm, Wireshark installés). En cloud, le simulateur produit des données de démonstration.
+- Le vrai scan RTL-SDR et le flux live vers Wireshark ne fonctionnent qu'en exécution locale Ubuntu (gr-gsm, Wireshark installés). En cloud, l'app reste vide tant qu'aucune donnée réelle n'est importée ou synchronisée.
 - La géolocalisation BTS reste **indicative**, non forensiquement exacte (RTL-SDR mono-récepteur).
+
+## Implémenté — 2026-06 (itération 6) : ZÉRO donnée fausse + S XTRIX S + Corrélation avancée
+Sur demande utilisateur : « aucun module de simulation et aucune donnée fausse ne doivent rester ».
+- **Suppression totale de la simulation** : classe `MockRTLSDR`, `_rand_cell`, `maybe_mutate` retirés de `scan_engine.py`. La boucle de scan utilise uniquement `RealRTLSDR` (gr-gsm). `POST /sessions/{id}/start` renvoie HTTP 400 sans RTL-SDR réel. Défauts de session passés en mode `hardware`.
+- **Purge des données fausses** en base (sessions/observations/cells/events/points/artifacts) — registre **ANFR réel conservé** (825 517 sites).
+- **Fin de la fabrication de métadonnées** : `enrichment.enrich_cell` ne fabrique plus de valeurs (retourne opérateur réel + `found:false` sans OpenCelliD). Nouveau `gsm_decoder.real_broadcast()` construit le broadcast UNIQUEMENT à partir des valeurs observées ; `threat.py` traite les champs non observés comme « non observé » au lieu d'inventer.
+- **Connecteur S XTRIX S** (`xtrix.py`) : login JWT sur l'app externe (`https://mobile-security-scan-5.preview.emergentagent.com`), `GET /api/cells`, mapping défensif (cid/lac/mcc/mnc/arfcn/rssi/gen/neighbors/lat/lon/cipher/ts) → observations réelles ingérées. Sync à la demande + auto-sync continue en arrière-plan (`XtrixSyncManager`). Endpoints : `/xtrix/status|config(POST/DELETE)`, `/sessions/{id}/xtrix/sync`, `/xtrix/autosync(GET/POST)`. UI : `XtrixDialog` (barre du haut) + boutons sync/auto dans Live Scan.
+- **Nettoyage LIVE SIGNAL CONSOLE** : `DELETE /sessions/{id}/observations` + bouton « Vider » dans `LiveConsole`.
+- **Corrélation avancée** (`threat.assess_campaign`) : persistance inter-sessions (cellule vue dans ≥2 sessions), IMSI-catcher mobile (même cellule à > 500 m d'écart via `point_stats`), regroupements LAC/spatial, agrégat campagne. Endpoint `GET /correlations/campaign`. Nouvelle page **`/correlations`** (nav sidebar) : bannière compteurs + carte + onglets Persistantes / Mobiles / Groupes.
+- **Fix UI** : le bloc de debug résiduel de `Threats.jsx` (id=/status=/fetch=) est remplacé par un état vide propre. Retrait du badge « SIM » et du sélecteur de mode « Simulateur » (NewSessionDialog).
+- Tests : backend 9/9 (iteration_6.json), frontend 100%. Tests obsolètes du simulateur supprimés.
+
+## Backlog / À venir (mis à jour)
+- P1: Détection lost/reappear plus fine, scoring d'anomalies radio, rapports PDF/CSV.
+- P1: Rejouabilité temporelle (slider replay) des observations.
+- P1: Mapping fréquence LTE/5G précis pour les cellules S XTRIX non-GSM (earfcn/nrarfcn).
+- P2: Multi-récepteurs pour meilleure trilatération, import/export campagnes, Object Storage archivage externe.

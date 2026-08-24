@@ -23,6 +23,8 @@ from livemon import livemon, livemon_binary
 from gsm_decoder import arfcn_band, arfcn_freq_dl
 import integrity as crypto
 import security as sec
+import threat as threatmod
+import xtrix
 
 logging.basicConfig(level=logging.INFO,
                     format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
@@ -47,8 +49,8 @@ async def hardware():
     return {
         "rtl_sdr": {
             "detected": rtl,
-            "adapter": "RTL-SDR matériel (gr-gsm)" if rtl else "MockRTLSDR (simulateur)",
-            "note": "RTL-SDR prêt" if rtl else "Aucun matériel détecté — mode simulateur uniquement",
+            "adapter": "RTL-SDR matériel (gr-gsm)" if rtl else "Aucun RTL-SDR",
+            "note": "RTL-SDR prêt" if rtl else "Aucun matériel détecté — importer une capture ou connecter S XTRIX S",
         },
         "gps": {"detected": False, "note": "Saisie manuelle du point de mesure"},
         "grgsm": {"detected": grgsm},
@@ -112,8 +114,9 @@ async def start_session(session_id: str):
     s = await db.sessions.find_one({"id": session_id}, {"_id": 0})
     if not s:
         raise HTTPException(404, "Session introuvable")
-    if s.get("mode") == "hardware" and not hardware_ready():
-        raise HTTPException(400, "Matériel RTL-SDR absent — scan réel impossible dans cet environnement")
+    if not hardware_ready():
+        raise HTTPException(400, "Scan live impossible : aucun RTL-SDR détecté dans cet environnement. "
+                                 "Importez une capture réelle ou connectez / synchronisez S XTRIX S.")
     await db.sessions.update_one({"id": session_id},
                                  {"$set": {"status": "running", "started_at": now_iso()}})
     await manager.start(session_id)
@@ -171,6 +174,14 @@ async def get_observations(session_id: str, limit: int = 200, since: Optional[st
         q["timestamp"] = {"$gt": since}
     docs = await db.observations.find(q, {"_id": 0}).sort("timestamp", -1).to_list(limit)
     return list(reversed(docs))
+
+
+@api.delete("/sessions/{session_id}/observations")
+async def clear_observations(session_id: str):
+    """Clear the Live Signal Console log (raw observations) for a session."""
+    res = await db.observations.delete_many({"session_id": session_id})
+    await db.sessions.update_one({"id": session_id}, {"$set": {"stats.observations": 0}})
+    return {"cleared": res.deleted_count}
 
 
 # ---------------- Cells ----------------
@@ -516,6 +527,75 @@ async def session_security(session_id: str):
     cells = await db.cells.find({"session_ids": session_id}, {"_id": 0, "point_stats": 0}) \
         .sort("last_seen", -1).to_list(3000)
     return await sec.assess_session(db, cells)
+
+
+@api.get("/sessions/{session_id}/threats")
+async def session_threats(session_id: str):
+    return await threatmod.assess_session_threats(db, session_id)
+
+
+@api.get("/correlations/campaign")
+async def campaign_correlation():
+    """Cross-session correlation over ALL sessions (persistence, mobile IMSI-catcher,
+    campaign-wide threat aggregation)."""
+    return await threatmod.assess_campaign(db)
+
+
+# ---------------- S XTRIX S connector (real cell data source) ----------------
+@api.get("/xtrix/status")
+async def xtrix_status():
+    from xtrix import _public_config
+    return await _public_config(await xtrix.get_config())
+
+
+@api.post("/xtrix/config")
+async def xtrix_config(body: dict = Body(...)):
+    base_url = (body.get("base_url") or "").strip()
+    email = (body.get("email") or "").strip()
+    password = body.get("password") or ""
+    if not base_url or not email or not password:
+        raise HTTPException(400, "base_url, email et password requis")
+    try:
+        return await xtrix.connect(base_url, email, password)
+    except Exception as e:
+        raise HTTPException(400, str(e))
+
+
+@api.delete("/xtrix/config")
+async def xtrix_config_delete():
+    for sid in list(xtrix.sync_manager._tasks.keys()):
+        await xtrix.sync_manager.stop(sid)
+    return await xtrix.disconnect()
+
+
+@api.post("/sessions/{session_id}/xtrix/sync")
+async def xtrix_sync(session_id: str):
+    s = await db.sessions.find_one({"id": session_id}, {"_id": 0})
+    if not s:
+        raise HTTPException(404, "Session introuvable")
+    try:
+        return await xtrix.sync_session(session_id)
+    except Exception as e:
+        raise HTTPException(400, str(e))
+
+
+@api.post("/xtrix/autosync")
+async def xtrix_autosync(body: dict = Body(...)):
+    session_id = body.get("session_id")
+    if not session_id:
+        raise HTTPException(400, "session_id requis")
+    if body.get("enabled"):
+        if not await xtrix.get_config():
+            raise HTTPException(400, "S XTRIX S non configuré")
+        await xtrix.sync_manager.start(session_id, int(body.get("interval", 15)))
+    else:
+        await xtrix.sync_manager.stop(session_id)
+    return xtrix.sync_manager.status(session_id)
+
+
+@api.get("/xtrix/autosync")
+async def xtrix_autosync_status(session_id: str):
+    return xtrix.sync_manager.status(session_id)
 
 
 # ---------------- Crypto & integrity (LEGAL: hashing / chain-of-custody) ----------------

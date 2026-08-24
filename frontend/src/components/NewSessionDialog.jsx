@@ -9,7 +9,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
 import { toast } from "sonner";
-import { Plus, Cpu, Broadcast } from "@phosphor-icons/react";
+import { Plus, Cpu, CheckCircle, WarningCircle } from "@phosphor-icons/react";
 
 const BANDS = ["GSM900", "DCS1800"];
 
@@ -18,11 +18,10 @@ export function NewSessionDialog({ trigger }) {
   const [name, setName] = useState("");
   const [notes, setNotes] = useState("");
   const [bands, setBands] = useState(["GSM900"]);
-  const [mode, setMode] = useState("simulator");
   const [gain, setGain] = useState("auto");
   const [lat, setLat] = useState("48.8566");
   const [lon, setLon] = useState("2.3522");
-  const [pointName, setPointName] = useState("Point de mesure 1");
+  const [pointName] = useState("Point de mesure 1");
   const { setActiveId, refetchSessions } = useSession();
   const qc = useQueryClient();
 
@@ -51,9 +50,9 @@ export function NewSessionDialog({ trigger }) {
       name: name.trim(),
       notes,
       bands: bands.length ? bands : ["GSM900"],
-      mode,
-      gain: mode === "hardware" ? gain : "auto",
-      hardware: mode === "hardware" ? "RTL-SDR (gr-gsm)" : "RTL-SDR (mock)",
+      mode: "hardware",
+      gain,
+      hardware: "RTL-SDR (gr-gsm)",
       measurement_point:
         lat && lon ? { name: pointName, lat: parseFloat(lat), lon: parseFloat(lon), source: "manual" } : null,
     });
@@ -71,7 +70,9 @@ export function NewSessionDialog({ trigger }) {
       <DialogContent className="bg-surface border-border sm:max-w-md" data-testid="new-session-dialog">
         <DialogHeader>
           <DialogTitle className="font-sans">Nouvelle session de scan</DialogTitle>
-          <DialogDescription className="text-xs text-muted-foreground">Configurez le matériel, les bandes et le point de mesure.</DialogDescription>
+          <DialogDescription className="text-xs text-muted-foreground">
+            Acquisition passive réelle uniquement (RTL-SDR local, import de capture, ou synchronisation S XTRIX S). Aucune simulation.
+          </DialogDescription>
         </DialogHeader>
         <div className="space-y-4 py-2">
           <div className="space-y-1.5">
@@ -91,43 +92,27 @@ export function NewSessionDialog({ trigger }) {
               ))}
             </div>
           </div>
-          <div className="space-y-1.5">
-            <Label className="text-xs text-muted-foreground">Mode d'acquisition</Label>
-            <div className="grid grid-cols-2 gap-2">
-              <button type="button" data-testid="mode-simulator" onClick={() => setMode("simulator")}
-                className={`flex items-start gap-2 px-2.5 py-2 rounded-sm border text-left transition-colors ${mode === "simulator" ? "border-primary bg-primary/10" : "border-border bg-surface-elevated hover:bg-white/5"}`}>
-                <Broadcast size={16} className={mode === "simulator" ? "text-primary mt-0.5" : "text-muted-foreground mt-0.5"} />
-                <div>
-                  <div className="text-xs font-medium">Simulateur</div>
-                  <div className="text-[10px] text-muted-foreground">Données générées</div>
-                </div>
-              </button>
-              <button type="button" data-testid="mode-hardware" disabled={!hwReady}
-                onClick={() => hwReady && setMode("hardware")}
-                className={`flex items-start gap-2 px-2.5 py-2 rounded-sm border text-left transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${mode === "hardware" ? "border-signal-trusted bg-signal-trusted/10" : "border-border bg-surface-elevated hover:bg-white/5"}`}>
-                <Cpu size={16} className={mode === "hardware" ? "text-signal-trusted mt-0.5" : "text-muted-foreground mt-0.5"} />
-                <div>
-                  <div className="text-xs font-medium">RTL-SDR réel</div>
-                  <div className="text-[10px]" style={{ color: hwReady ? "#10B981" : "#EF4444" }}>
-                    {hwReady ? "Matériel détecté" : (hw?.hardware_note || "Matériel absent")}
-                  </div>
-                </div>
-              </button>
+
+          <div className="flex items-start gap-2 px-2.5 py-2 rounded-sm border border-border bg-surface-elevated" data-testid="hw-status">
+            <Cpu size={16} className={hwReady ? "text-signal-trusted mt-0.5" : "text-muted-foreground mt-0.5"} />
+            <div className="flex-1">
+              <div className="text-xs font-medium flex items-center gap-1.5">
+                Acquisition RTL-SDR (gr-gsm)
+                {hwReady
+                  ? <CheckCircle size={13} className="text-signal-trusted" />
+                  : <WarningCircle size={13} className="text-signal-unknown" />}
+              </div>
+              <div className="text-[10px]" style={{ color: hwReady ? "#10B981" : "#A1A1AA" }}>
+                {hwReady ? "Matériel détecté — scan live disponible" : (hw?.hardware_note || "Aucun RTL-SDR ici — utilisez l'import ou la synchro S XTRIX S")}
+              </div>
             </div>
-            {mode === "hardware" && (
-              <p className="text-[10px] text-muted-foreground leading-relaxed pt-0.5">
-                Scan continu réel via gr-gsm (<span className="mono">grgsm_scanner</span>). Pipeline identique (cellules, événements, PCAP, carte).
-              </p>
-            )}
           </div>
 
-          {mode === "hardware" && (
-            <div className="space-y-1.5">
-              <Label className="text-xs text-muted-foreground">Gain RF (dB, ou « auto »)</Label>
-              <Input data-testid="gain-input" value={gain} onChange={(e) => setGain(e.target.value)}
-                placeholder="auto" className="bg-surface-elevated border-border rounded-sm mono h-8" />
-            </div>
-          )}
+          <div className="space-y-1.5">
+            <Label className="text-xs text-muted-foreground">Gain RF (dB, ou « auto »)</Label>
+            <Input data-testid="gain-input" value={gain} onChange={(e) => setGain(e.target.value)}
+              placeholder="auto" className="bg-surface-elevated border-border rounded-sm mono h-8" />
+          </div>
 
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">

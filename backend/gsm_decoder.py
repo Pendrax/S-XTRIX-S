@@ -149,11 +149,19 @@ def _h(cell_key: str) -> int:
     return int(hashlib.md5(cell_key.encode()).hexdigest(), 16)
 
 
-def broadcast_params(cell_key: str, arfcn: int) -> dict:
+def broadcast_params(cell_key: str, arfcn: int, neighbors=None, ciphering=None,
+                     cro=None, rogue=False) -> dict:
     h = _h(cell_key)
     ccch = [0, 1, 2, 4, 6][h % 5]
-    ba = sorted({((h >> (i * 3)) % 124) + 1 for i in range(4 + h % 4)})
-    ba = [a for a in ba if a != arfcn][:8]
+    if neighbors is not None:
+        ba = [a for a in neighbors if a != arfcn][:8]
+    else:
+        ba = sorted({((h >> (i * 3)) % 124) + 1 for i in range(4 + h % 4)})
+        ba = [a for a in ba if a != arfcn][:8]
+    if ciphering is None:
+        ciphering = "A5/0" if rogue else ["A5/1", "A5/1", "A5/3"][h % 3]
+    if cro is None:
+        cro = 40 if rogue else [0, 0, 2, 4, 6, 8][(h >> 15) % 6]
     return {
         "control_channel_description": {
             "att_allowed": bool(h & 1),
@@ -167,9 +175,11 @@ def broadcast_params(cell_key: str, arfcn: int) -> dict:
             "power_control_indicator": bool((h >> 10) & 1),
             "dtx": DTX_BCCH[(h >> 11) % 3],
             "radio_link_timeout": RLT((h >> 13) % 16),
+            "ciphering": ciphering,
         },
         "cell_selection_parameters": {
             "cell_reselect_hysteresis_db": [0, 2, 4, 6, 8, 10, 12, 14][(h >> 17) % 8],
+            "cell_reselect_offset_db": cro,
             "ms_txpwr_max_cch_dbm": [5, 8, 11, 15, 19, 23, 27, 30][(h >> 20) % 8],
             "rxlev_access_min_dbm": -110 + ((h >> 23) % 40),
             "acs": bool((h >> 24) & 1),
@@ -191,6 +201,33 @@ def broadcast_params(cell_key: str, arfcn: int) -> dict:
             {"arfcn": a, "band": arfcn_band(a), "freq_dl_mhz": arfcn_freq_dl(a)} for a in ba
         ],
     }
+
+
+def real_broadcast(neighbors=None, ciphering=None, cro=None) -> dict:
+    """Broadcast metadata built ONLY from observed/real values (no synthesis).
+
+    Fields that were not observed stay None / empty so the threat engine never
+    fabricates SI3 data for a real cell.
+    """
+    ba = []
+    if neighbors:
+        seen = set()
+        for a in neighbors:
+            try:
+                a = int(a)
+            except (TypeError, ValueError):
+                continue
+            if a in seen:
+                continue
+            seen.add(a)
+            ba.append({"arfcn": a, "band": arfcn_band(a), "freq_dl_mhz": arfcn_freq_dl(a)})
+    return {
+        "observed_only": True,
+        "cell_options_bcch": {"ciphering": ciphering},
+        "cell_selection_parameters": {"cell_reselect_offset_db": cro},
+        "ba_list_neighbours": ba,
+    }
+
 
 
 def sample_gsmtap_hex(cell: dict) -> str:
@@ -248,13 +285,15 @@ def transcribe_cell(cell: dict) -> dict:
             ["BS_PA_MFRMS", cc["bs_pa_mfrms"]],
             ["T3212 (périodic. LU)", f"{cc['t3212_min']} min" if cc["t3212_min"] else "désactivé"],
         ]},
-        {"title": "Cell Options (BCCH)", "badge": None, "fields": [
+        {"title": "Cell Options (BCCH)", "badge": co.get("ciphering"), "fields": [
             ["Power Control", "Oui" if co["power_control_indicator"] else "Non"],
             ["DTX", co["dtx"]],
             ["Radio Link Timeout", co["radio_link_timeout"]],
+            ["Chiffrement annoncé", co.get("ciphering", "—")],
         ]},
         {"title": "Cell Selection Parameters", "badge": None, "fields": [
             ["Cell Reselect Hysteresis", f"{cs['cell_reselect_hysteresis_db']} dB"],
+            ["Cell Reselect Offset (CRO)", f"{cs.get('cell_reselect_offset_db', 0)} dB"],
             ["MS_TXPWR_MAX_CCH", f"{cs['ms_txpwr_max_cch_dbm']} dBm"],
             ["RXLEV_ACCESS_MIN", f"{cs['rxlev_access_min_dbm']} dBm"],
             ["ACS", "Oui" if cs["acs"] else "Non"],

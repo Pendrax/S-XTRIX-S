@@ -56,6 +56,7 @@ export const api = {
   compare: (a, b) => client.get("/compare", { params: { session_a: a, session_b: b } }).then((r) => r.data),
 
   spectrum: (id) => client.get(`/sessions/${id}/spectrum`).then((r) => r.data),
+  sessionThreats: (id) => client.get(`/sessions/${id}/threats`).then((r) => r.data),
   anfrStats: () => client.get("/anfr/stats").then((r) => r.data),
   anfrNearby: (params) => client.get("/anfr/nearby", { params }).then((r) => r.data),
   sessionSecurity: (id) => client.get(`/sessions/${id}/security`).then((r) => r.data),
@@ -64,4 +65,15 @@ export const api = {
   cryptoIdentify: (value) => client.post("/crypto/identify", { value }).then((r) => r.data),
   cryptoVerify: (artifact_id, expected) => client.post("/crypto/verify", { artifact_id, expected }).then((r) => r.data),
   sessionIntegrity: (id) => client.get(`/sessions/${id}/integrity`).then((r) => r.data),
+
+  clearObservations: (id) => client.delete(`/sessions/${id}/observations`).then((r) => r.data),
+
+  campaignCorrelation: () => client.get("/correlations/campaign").then((r) => r.data),
+
+  xtrixStatus: () => client.get("/xtrix/status").then((r) => r.data),
+  xtrixConnect: (payload) => client.post("/xtrix/config", payload).then((r) => r.data),
+  xtrixDisconnect: () => client.delete("/xtrix/config").then((r) => r.data),
+  xtrixSync: (id) => client.post(`/sessions/${id}/xtrix/sync`).then((r) => r.data),
+  xtrixAutosync: (payload) => client.post("/xtrix/autosync", payload).then((r) => r.data),
+  xtrixAutosyncStatus: (id) => client.get("/xtrix/autosync", { params: { session_id: id } }).then((r) => r.data),
 };

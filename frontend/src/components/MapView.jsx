@@ -10,6 +10,15 @@ const meIcon = L.divIcon({
   iconAnchor: [10, 10],
 });
 
+function flagIcon(color, crit) {
+  return L.divIcon({
+    className: "",
+    html: `<div class="threat-flag ${crit ? "crit" : ""}" style="--fc:${color}"></div>`,
+    iconSize: [16, 22],
+    iconAnchor: [3, 22],
+  });
+}
+
 function Recenter({ center }) {
   const map = useMap();
   useEffect(() => {
@@ -26,7 +35,7 @@ function Follow({ pos }) {
   return null;
 }
 
-export function MapView({ cells = [], points = [], onSelect, center, livePos, gpsTrack = [], follow, anfrSites = [], securityByKey = null }) {
+export function MapView({ cells = [], points = [], onSelect, center, livePos, gpsTrack = [], follow, anfrSites = [], securityByKey = null, colorByKey = null, threatFlags = [] }) {
   const c = center || (livePos ? [livePos.lat, livePos.lon] : (points[0] ? [points[0].lat, points[0].lon] : [48.8566, 2.3522]));
 
   return (
@@ -89,7 +98,8 @@ export function MapView({ cells = [], points = [], onSelect, center, livePos, gp
       )}
 
       {cells.filter((cl) => cl.est_lat && cl.est_lon).map((cl) => {
-        const col = securityByKey ? securityColor(securityByKey[cl.cell_key]) : operatorColor(cl.operator);
+        const col = colorByKey ? (colorByKey[cl.cell_key] || "#71717A")
+          : (securityByKey ? securityColor(securityByKey[cl.cell_key]) : operatorColor(cl.operator));
         return (
         <CircleMarker key={cl.cell_key} center={[cl.est_lat, cl.est_lon]}
           radius={5 + cl.confidence * 9}
@@ -113,6 +123,19 @@ export function MapView({ cells = [], points = [], onSelect, center, livePos, gp
           </Popup>
         </CircleMarker>
       );})}
+
+      {threatFlags.filter((t) => t.lat && t.lon).map((t) => (
+        <Marker key={`flag-${t.cell_key}`} position={[t.lat, t.lon]}
+          icon={flagIcon(t.color, t.crit)}
+          eventHandlers={{ click: () => onSelect && onSelect(t.cell_key) }}>
+          <Popup>
+            <div className="mono text-xs">
+              <b style={{ color: t.color }}>{t.label} · score {t.score}</b><br />
+              {t.operator} · CID {t.cell_id}<br />ARFCN {t.arfcn}
+            </div>
+          </Popup>
+        </Marker>
+      ))}
     </MapContainer>
   );
 }

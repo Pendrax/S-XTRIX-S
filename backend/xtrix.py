@@ -1,0 +1,255 @@
+"""S XTRIX S connector.
+
+Pulls REAL cell / detection data from the user's phone-based cell monitor
+(S XTRIX S — cellsec-monitor-api) and ingests it into the local recon app.
+Nothing is fabricated: only the fields S XTRIX S reports are stored. Supports
+on-demand sync and continuous background auto-sync per session.
+"""
+import asyncio
+import base64
+import json
+import time
+from datetime import datetime, timezone
+
+import httpx
+
+from db import db, now_iso
+from scan_engine import ingest_observation
+from gsm_decoder import arfcn_freq_dl
+from enrichment import operator_name
+
+SETTINGS_KEY = "xtrix"
+
+
+# ---------------- config storage ----------------
+async def get_config():
+    return await db.settings.find_one({"key": SETTINGS_KEY}, {"_id": 0})
+
+
+async def _public_config(cfg):
+    if not cfg:
+        return {"configured": False, "connected": False}
+    return {
+        "configured": True,
+        "connected": bool(cfg.get("token")),
+        "base_url": cfg.get("base_url"),
+        "email": cfg.get("email"),
+        "user": cfg.get("user"),
+        "last_sync": cfg.get("last_sync"),
+        "last_error": cfg.get("last_error"),
+        "last_count": cfg.get("last_count"),
+    }
+
+
+# ---------------- auth ----------------
+def _jwt_exp(token: str):
+    try:
+        payload = token.split(".")[1]
+        payload += "=" * (-len(payload) % 4)
+        data = json.loads(base64.urlsafe_b64decode(payload))
+        return data.get("exp")
+    except Exception:
+        return None
+
+
+async def _login(base_url: str, email: str, password: str):
+    async with httpx.AsyncClient(timeout=20) as cli:
+        r = await cli.post(f"{base_url}/api/auth/login",
+                           json={"email": email, "password": password})
+    if r.status_code != 200:
+        detail = ""
+        try:
+            detail = r.json().get("detail", "")
+        except Exception:
+            pass
+        raise ValueError(f"Connexion S XTRIX S refusée ({r.status_code}) {detail}".strip())
+    d = r.json()
+    tok = d.get("access_token")
+    if not tok:
+        raise ValueError("Réponse de connexion S XTRIX S invalide (pas de token)")
+    return tok, (_jwt_exp(tok) or (time.time() + 3600)), d.get("user")
+
+
+async def _ensure_token(cfg):
+    tok, exp = cfg.get("token"), cfg.get("token_exp")
+    if tok and exp and exp - time.time() > 60:
+        return tok
+    tok, exp, user = await _login(cfg["base_url"], cfg["email"], cfg["password"])
+    await db.settings.update_one({"key": SETTINGS_KEY},
+                                 {"$set": {"token": tok, "token_exp": exp, "user": user}})
+    return tok
+
+
+async def connect(base_url: str, email: str, password: str):
+    base_url = (base_url or "").rstrip("/")
+    tok, exp, user = await _login(base_url, email, password)
+    await db.settings.update_one(
+        {"key": SETTINGS_KEY},
+        {"$set": {"key": SETTINGS_KEY, "base_url": base_url, "email": email,
+                  "password": password, "token": tok, "token_exp": exp, "user": user,
+                  "connected_at": now_iso(), "last_error": None}},
+        upsert=True,
+    )
+    return await _public_config(await get_config())
+
+
+async def disconnect():
+    await db.settings.delete_one({"key": SETTINGS_KEY})
+    return {"configured": False, "connected": False}
+
+
+# ---------------- data fetch + mapping ----------------
+async def _api_get(base_url: str, path: str, token: str):
+    async with httpx.AsyncClient(timeout=30) as cli:
+        r = await cli.get(f"{base_url}{path}", headers={"Authorization": f"Bearer {token}"})
+    r.raise_for_status()
+    return r.json()
+
+
+def _num(v, default=None):
+    try:
+        return int(v)
+    except (TypeError, ValueError):
+        try:
+            return int(float(v))
+        except (TypeError, ValueError):
+            return default
+
+
+def _f(v, default=None):
+    try:
+        return float(v)
+    except (TypeError, ValueError):
+        return default
+
+
+def _first(c, *keys):
+    for k in keys:
+        if c.get(k) is not None:
+            return c.get(k)
+    return None
+
+
+def _iso_ts(ts):
+    if ts is None:
+        return None
+    if isinstance(ts, (int, float)):
+        sec = ts / 1000.0 if ts > 1e12 else float(ts)
+        try:
+            return datetime.fromtimestamp(sec, tz=timezone.utc).isoformat()
+        except Exception:
+            return None
+    return str(ts)
+
+
+def map_xtrix_cell(c: dict):
+    """Map a S XTRIX S cell record -> (observation dict, measurement point)."""
+    mcc = _num(_first(c, "mcc"))
+    mnc = _num(_first(c, "mnc"))
+    lac = _num(_first(c, "lac", "tac"))
+    cid = _num(_first(c, "cid", "cellId", "cell_id", "ci"))
+    if None in (mcc, mnc, lac, cid):
+        return None, None
+
+    arfcn = _num(_first(c, "arfcn", "earfcn", "uarfcn", "nrarfcn"), 0) or 0
+    rssi = _f(_first(c, "rssi", "dbm", "rsrp", "signal", "power_dbm"), -100)
+    gen = _first(c, "gen", "band", "networkType", "technology", "rat") or ""
+    operator = _first(c, "operator", "carrierName", "carrier") or operator_name(mcc, mnc)
+    lat = _f(_first(c, "lat", "latitude"))
+    lon = _f(_first(c, "lon", "lng", "longitude"))
+    ciphering = _first(c, "cipher", "ciphering", "encryption")
+
+    neighbors = []
+    for nb in (c.get("neighbors") or []):
+        a = _num(nb.get("arfcn") or nb.get("earfcn") or nb.get("pci")) if isinstance(nb, dict) else _num(nb)
+        if a is not None:
+            neighbors.append(a)
+
+    freq = arfcn_freq_dl(arfcn) if arfcn else (_f(_first(c, "frequency_mhz", "freq", "frequency")) or 0.0)
+
+    o = {
+        "mcc": mcc, "mnc": mnc, "lac": lac, "cell_id": cid, "arfcn": arfcn,
+        "frequency_mhz": round(freq, 3) if freq else 0.0,
+        "band": str(gen), "operator": str(operator), "power_dbm": round(rssi, 1),
+        "neighbors": neighbors, "source": "xtrix",
+        "raw": f"XTRIX cid={cid} lac={lac} mcc={mcc} mnc={mnc} arfcn={arfcn} rssi={rssi} {gen}",
+    }
+    if ciphering:
+        o["ciphering"] = str(ciphering)
+    ts = _iso_ts(_first(c, "ts", "timestamp", "lastSeen", "last_seen", "seenAt"))
+    if ts:
+        o["timestamp"] = ts
+
+    point = None
+    if lat is not None and lon is not None:
+        point = {"id": f"xtrix-{round(lat, 4)}-{round(lon, 4)}", "lat": lat, "lon": lon}
+    return o, point
+
+
+async def sync_session(session_id: str) -> dict:
+    cfg = await get_config()
+    if not cfg:
+        raise ValueError("S XTRIX S non configuré")
+    token = await _ensure_token(cfg)
+    try:
+        data = await _api_get(cfg["base_url"], "/api/cells", token)
+    except httpx.HTTPStatusError as e:
+        # token might have expired server-side -> retry once with a fresh login
+        if e.response.status_code == 401:
+            token = await _ensure_token({**cfg, "token": None})
+            data = await _api_get(cfg["base_url"], "/api/cells", token)
+        else:
+            raise
+    cells = data if isinstance(data, list) else (data.get("cells", []) if isinstance(data, dict) else [])
+
+    imported = 0
+    for c in cells:
+        o, point = map_xtrix_cell(c)
+        if not o:
+            continue
+        await ingest_observation(session_id, o, point)
+        imported += 1
+
+    await db.settings.update_one({"key": SETTINGS_KEY},
+                                 {"$set": {"last_sync": now_iso(), "last_error": None,
+                                           "last_count": imported}})
+    return {"imported": imported, "cells": len(cells)}
+
+
+# ---------------- continuous auto-sync ----------------
+class XtrixSyncManager:
+    def __init__(self):
+        self._tasks = {}
+        self._state = {}
+
+    def status(self, session_id: str):
+        running = session_id in self._tasks and not self._tasks[session_id].done()
+        st = self._state.get(session_id, {})
+        return {"running": running, "interval": st.get("interval", 15),
+                "last": st.get("last"), "error": st.get("error"), "count": st.get("count", 0)}
+
+    async def start(self, session_id: str, interval: int = 15):
+        await self.stop(session_id)
+        interval = max(5, int(interval or 15))
+        self._state[session_id] = {"interval": interval, "last": None, "error": None, "count": 0}
+        self._tasks[session_id] = asyncio.create_task(self._loop(session_id, interval))
+
+    async def stop(self, session_id: str):
+        t = self._tasks.pop(session_id, None)
+        if t:
+            t.cancel()
+
+    async def _loop(self, session_id: str, interval: int):
+        try:
+            while True:
+                try:
+                    res = await sync_session(session_id)
+                    self._state[session_id].update({"last": now_iso(), "count": res["imported"], "error": None})
+                except Exception as e:
+                    self._state[session_id]["error"] = str(e)
+                await asyncio.sleep(interval)
+        except asyncio.CancelledError:
+            pass
+
+
+sync_manager = XtrixSyncManager()

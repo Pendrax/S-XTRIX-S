@@ -24,19 +24,14 @@ def _seeded(cell_key: str) -> int:
     return int(hashlib.md5(cell_key.encode()).hexdigest(), 16)
 
 
-def enrich_local(mcc: int, mnc: int, lac: int, cell_id: int) -> dict:
-    key = f"{mcc}-{mnc}-{lac}-{cell_id}"
-    h = _seeded(key)
-    # deterministic pseudo values around a plausible urban area
-    samples = 3 + (h % 90)
-    rng = 400 + (h % 1400)
+def enrich_none(mcc: int, mnc: int, lac: int, cell_id: int) -> dict:
+    """No enrichment source configured — return real MCC/MNC operator only,
+    never fabricated tower metadata."""
     return {
-        "source": "local_dataset",
-        "radio": ["GSM", "UMTS", "LTE"][h % 3],
-        "range_m": rng,
-        "samples": samples,
+        "source": "none",
         "operator": operator_name(mcc, mnc),
-        "found": True,
+        "found": False,
+        "note": "Aucune source d'enrichissement configurée (définir OPENCELLID_API_KEY)",
     }
 
 
@@ -70,4 +65,4 @@ def enrich_opencellid(mcc: int, mnc: int, lac: int, cell_id: int) -> dict:
 def enrich_cell(mcc: int, mnc: int, lac: int, cell_id: int) -> dict:
     if os.environ.get("OPENCELLID_API_KEY"):
         return enrich_opencellid(mcc, mnc, lac, cell_id)
-    return enrich_local(mcc, mnc, lac, cell_id)
+    return enrich_none(mcc, mnc, lac, cell_id)

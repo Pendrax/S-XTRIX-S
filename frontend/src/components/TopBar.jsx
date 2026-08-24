@@ -3,6 +3,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { useSession } from "@/context/SessionContext";
 import { NewSessionDialog } from "@/components/NewSessionDialog";
+import { XtrixDialog } from "@/components/XtrixDialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import { Play, Stop, Usb, GpsFix } from "@phosphor-icons/react";
@@ -63,8 +64,9 @@ export function TopBar({ title }) {
       </div>
 
       <div className="flex items-center gap-3 shrink-0">
-        <HwBadge ok={hw?.rtl_sdr?.detected} label={hw?.rtl_sdr?.detected ? "RTL-SDR" : "SIM"} icon={Usb} />
+        <HwBadge ok={hw?.rtl_sdr?.detected} label="RTL-SDR" icon={Usb} />
         <HwBadge ok={hw?.gps?.detected} label="GPS" icon={GpsFix} />
+        <XtrixDialog />
         <NewSessionDialog />
       </div>
     </div>
@@ -74,7 +76,7 @@ export function TopBar({ title }) {
 function HwBadge({ ok, label, icon: Icon }) {
   return (
     <div className="flex items-center gap-1.5 text-xs mono px-2 py-1 rounded-sm border border-border bg-surface-elevated"
-      title={ok ? "Détecté" : "Simulé / absent"}>
+      title={ok ? "Détecté" : "Non détecté (matériel local requis)"}>
       <Icon size={14} className={ok ? "text-signal-trusted" : "text-signal-unknown"} />
       <span className={ok ? "text-signal-trusted" : "text-signal-unknown"}>{label}</span>
     </div>

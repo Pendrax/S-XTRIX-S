@@ -12,12 +12,12 @@ def new_id() -> str:
 # ---------- Sessions ----------
 class SessionCreate(BaseModel):
     name: str
-    hardware: str = "RTL-SDR (mock)"
+    hardware: str = "RTL-SDR (gr-gsm)"
     sample_rate: str = "2.048 MSPS"
     gain: str = "auto"
     bands: List[str] = Field(default_factory=lambda: ["GSM900"])
     notes: str = ""
-    mode: str = "simulator"
+    mode: str = "hardware"
     measurement_point: Optional[Dict[str, Any]] = None
 
 
@@ -26,8 +26,8 @@ class Session(BaseModel):
     id: str = Field(default_factory=new_id)
     name: str
     status: str = "idle"  # idle | running | stopped
-    mode: str = "simulator"  # simulator | hardware
-    hardware: str = "RTL-SDR (mock)"
+    mode: str = "hardware"  # hardware (real RTL-SDR); data also via import / S XTRIX S
+    hardware: str = "RTL-SDR (gr-gsm)"
     sample_rate: str = "2.048 MSPS"
     gain: str = "auto"
     bands: List[str] = Field(default_factory=list)

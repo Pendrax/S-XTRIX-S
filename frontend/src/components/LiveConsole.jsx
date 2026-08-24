@@ -1,8 +1,9 @@
 import React, { useEffect, useRef } from "react";
 import { powerColor, operatorColor, fmtTime } from "@/lib/format";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { Trash } from "@phosphor-icons/react";
 
-export function LiveConsole({ observations = [], running }) {
+export function LiveConsole({ observations = [], running, onClear }) {
   const endRef = useRef(null);
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: "auto" });
@@ -12,10 +13,18 @@ export function LiveConsole({ observations = [], running }) {
     <div className="flex flex-col h-full">
       <div className="px-3 py-2 border-b border-border flex items-center justify-between shrink-0">
         <span className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">Live Signal Console</span>
-        <span className="flex items-center gap-1.5 text-xs mono">
-          <span className={`w-2 h-2 rounded-full ${running ? "bg-signal-alert animate-pulse-dot" : "bg-muted-foreground"}`} />
-          <span className={running ? "text-signal-alert" : "text-muted-foreground"}>{running ? "REC" : "IDLE"}</span>
-        </span>
+        <div className="flex items-center gap-3">
+          {onClear && (
+            <button data-testid="clear-console-btn" onClick={onClear} title="Vider la console"
+              className="flex items-center gap-1 text-[11px] text-muted-foreground hover:text-signal-alert transition-colors">
+              <Trash size={13} /> Vider
+            </button>
+          )}
+          <span className="flex items-center gap-1.5 text-xs mono">
+            <span className={`w-2 h-2 rounded-full ${running ? "bg-signal-alert animate-pulse-dot" : "bg-muted-foreground"}`} />
+            <span className={running ? "text-signal-alert" : "text-muted-foreground"}>{running ? "REC" : "IDLE"}</span>
+          </span>
+        </div>
       </div>
       <ScrollArea className="flex-1">
         <div className="p-2 mono text-xs leading-relaxed" data-testid="live-console">

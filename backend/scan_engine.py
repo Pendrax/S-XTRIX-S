@@ -6,8 +6,6 @@ Ubuntu host with an RTL-SDR the same interface would be backed by gr-gsm output
 (see `importers.py` for the parsing side already used by file import).
 """
 import asyncio
-import math
-import random
 import shutil
 import subprocess
 from typing import Dict, Optional
@@ -29,35 +27,6 @@ _FR_OPERATORS = [(208, 1), (208, 10), (208, 15), (208, 20)]
 
 def cell_key(mcc, mnc, lac, cell_id) -> str:
     return f"{mcc}-{mnc}-{lac}-{cell_id}"
-
-
-def _rand_cell(band: str, base_lat: float, base_lon: float) -> dict:
-    lo, hi, f = BANDS.get(band, BANDS["GSM900"])
-    arfcn = random.randint(lo, min(hi, lo + 60))
-    mcc, mnc = random.choice(_FR_OPERATORS)
-    lac = random.randint(1000, 65000)
-    cid = random.randint(1000, 65000)
-    # ground-truth position within ~2.5 km of the measurement point
-    ang = random.random() * 2 * math.pi
-    dist = random.uniform(150, 2500)
-    dlat = (dist * math.cos(ang)) / 111000.0
-    dlon = (dist * math.sin(ang)) / (111000.0 * math.cos(math.radians(base_lat)))
-    return {
-        "arfcn": arfcn, "mcc": mcc, "mnc": mnc, "lac": lac, "cell_id": cid,
-        "frequency_mhz": f(arfcn), "band": band,
-        "operator": operator_name(mcc, mnc),
-        "true_lat": base_lat + dlat, "true_lon": base_lon + dlon,
-        "base_power": random.uniform(-62, -48),
-    }
-
-
-def _haversine(lat1, lon1, lat2, lon2) -> float:
-    r = 6371000
-    p1, p2 = math.radians(lat1), math.radians(lat2)
-    dp = math.radians(lat2 - lat1)
-    dl = math.radians(lon2 - lon1)
-    a = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
-    return 2 * r * math.asin(math.sqrt(a))
 
 
 async def _get_point(session_id: str):
@@ -97,6 +66,8 @@ async def ingest_observation(session_id: str, o: dict, point: Optional[dict] = N
                     min_power=o["power_dbm"], enrichment=enrichment)
         doc = cell.model_dump()
         doc["point_stats"] = {}
+        from gsm_decoder import real_broadcast as _rb
+        doc["broadcast"] = _rb(o.get("neighbors"), o.get("ciphering"), o.get("cro"))
         _update_estimate(doc, point, o["power_dbm"])
         await db.cells.insert_one(doc)
         await db.sessions.update_one({"id": session_id}, {"$inc": {"stats.cells": 1}})
@@ -161,50 +132,6 @@ def _update_estimate(cell_doc: dict, point: Optional[dict], power_dbm: float):
     if n_points <= 1:
         conf = min(conf, 0.35)  # single vantage point stays indicative only
     cell_doc["confidence"] = round(min(conf, 0.95), 2)
-
-
-class MockRTLSDR:
-    """Synthesises passive GSM observations around the measurement point."""
-
-    def __init__(self, session: dict, point: dict):
-        bands = session.get("bands") or ["GSM900"]
-        self.cells = [_rand_cell(random.choice(bands), point["lat"], point["lon"])
-                      for _ in range(random.randint(4, 7))]
-        self.point = point
-        self.frame = 0
-
-    def sweep(self) -> list:
-        self.frame += 51
-        out = []
-        for c in self.cells:
-            if random.random() < 0.12:
-                continue  # intermittent fade
-            d = max(_haversine(self.point["lat"], self.point["lon"], c["true_lat"], c["true_lon"]), 30)
-            power = c["base_power"] - 10 * 3.2 * math.log10(d / 100.0) + random.uniform(-3, 3)
-            power = round(max(-110, min(-40, power)), 1)
-            neighbors = [x["arfcn"] for x in random.sample(self.cells, min(3, len(self.cells)))
-                         if x["arfcn"] != c["arfcn"]]
-            out.append({
-                "arfcn": c["arfcn"], "mcc": c["mcc"], "mnc": c["mnc"], "lac": c["lac"],
-                "cell_id": c["cell_id"], "frequency_mhz": c["frequency_mhz"],
-                "band": c["band"], "operator": c["operator"], "power_dbm": power,
-                "neighbors": neighbors, "frame_number": self.frame,
-                "raw": f"ARFCN:{c['arfcn']} CID:{c['cell_id']} LAC:{c['lac']} "
-                       f"MCC:{c['mcc']} MNC:{c['mnc']} Pwr:{power}",
-            })
-        return out
-
-    def maybe_mutate(self):
-        r = random.random()
-        if r < 0.10 and len(self.cells) < 9:
-            self.cells.append(_rand_cell(self.cells[0]["band"], self.point["lat"], self.point["lon"]))
-        elif r < 0.16 and len(self.cells) > 3:
-            self.cells.pop(random.randrange(len(self.cells)))
-        elif r < 0.24:
-            c = random.choice(self.cells)
-            lo, hi, f = BANDS.get(c["band"], BANDS["GSM900"])
-            c["arfcn"] = random.randint(lo, min(hi, lo + 60))
-            c["frequency_mhz"] = f(c["arfcn"])
 
 
 def detect_rtlsdr() -> bool:
@@ -294,22 +221,21 @@ class ScanManager:
                                   notes="Créé automatiquement (pas de GPS)")
             await db.points.insert_one(mp.model_dump())
             point = mp.model_dump()
-        mode = session.get("mode", "simulator")
-        hardware = mode == "hardware"
-        adapter = RealRTLSDR(session, point) if hardware else MockRTLSDR(session, point)
+        if not hardware_ready():
+            await db.sessions.update_one(
+                {"id": session_id},
+                {"$set": {"status": "stopped", "stopped_at": now_iso()}})
+            return
+        adapter = RealRTLSDR(session, point)
         try:
             while True:
                 point = await _get_point(session_id) or point
                 adapter.point = point
-                if hardware:
-                    rows = await adapter.sweep()
-                else:
-                    adapter.maybe_mutate()
-                    rows = adapter.sweep()
+                rows = await adapter.sweep()
                 for o in rows:
                     await ingest_observation(session_id, o, point)
                 await self._check_lost(session_id)
-                await asyncio.sleep(3.0 if hardware else 2.0)
+                await asyncio.sleep(3.0)
         except asyncio.CancelledError:
             pass
 

@@ -46,6 +46,18 @@ export function securityColor(s) {
   return (SECURITY_META[s] || SECURITY_META.indetermine).color;
 }
 
+export const THREAT_META = {
+  critique: { label: "Critique", color: "#EF4444" },
+  eleve: { label: "Élevé", color: "#F97316" },
+  moyen: { label: "Moyen", color: "#F59E0B" },
+  faible: { label: "Faible", color: "#84CC16" },
+  aucun: { label: "Aucun", color: "#10B981" },
+};
+export function threatColor(level) {
+  return (THREAT_META[level] || THREAT_META.aucun).color;
+}
+export const SEVERITY_COLOR = { critical: "#EF4444", warning: "#F59E0B", info: "#71717A" };
+
 export function fmtTime(iso) {
   if (!iso) return "--:--:--";
   try {
