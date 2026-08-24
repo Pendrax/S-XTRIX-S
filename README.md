@@ -98,6 +98,10 @@
 
 ## 🚀 Démarrage rapide (local, avec RTL-SDR)
 
+> ⚡ **Le plus simple :** `chmod +x install.sh && ./install.sh` puis `./run_local.sh` — voir le guide complet **[INSTALL.md](./INSTALL.md)**.
+
+<details><summary>Ou étape par étape 👇</summary>
+
 ```bash
 # 1) Pilotes & outils radio
 sudo apt update && sudo apt install rtl-sdr gr-gsm wireshark
@@ -113,6 +117,8 @@ rtl_test -t          # -> "Found 1 device(s)"
 ```
 
 Le badge **RTL-SDR** passe au vert 🟢 → créez une session → **Démarrer** → scan réel ! 🎯
+
+</details>
 
 ---
 

@@ -1,0 +1,105 @@
+#!/usr/bin/env bash
+#
+# 📡 SDR Passive Recon — Installateur local (Ubuntu/Debian)
+# Installe les dépendances radio (RTL-SDR + gr-gsm), le backend (FastAPI) et le
+# frontend (React), puis génère les fichiers .env. 100% passif / légal.
+#
+# Usage :  chmod +x install.sh && ./install.sh
+#
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+BACKEND="$ROOT/backend"
+FRONTEND="$ROOT/frontend"
+
+info()  { echo -e "\033[1;36m➜ $*\033[0m"; }
+ok()    { echo -e "\033[1;32m✔ $*\033[0m"; }
+warn()  { echo -e "\033[1;33m⚠ $*\033[0m"; }
+die()   { echo -e "\033[1;31m✘ $*\033[0m"; exit 1; }
+
+[ -d "$BACKEND" ] && [ -d "$FRONTEND" ] || die "Lancez ce script depuis la racine du dépôt (dossiers backend/ et frontend/ attendus)."
+
+# ─── 1. Paquets système (radio + outils) ────────────────────────────────────
+if command -v apt-get >/dev/null 2>&1; then
+  info "Installation des paquets système (RTL-SDR, gr-gsm, Wireshark, Python, Node)…"
+  sudo apt-get update
+  sudo apt-get install -y \
+    rtl-sdr gr-gsm wireshark \
+    python3 python3-venv python3-pip \
+    curl git build-essential || warn "Certains paquets n'ont pas pu être installés (gr-gsm peut nécessiter une compilation manuelle selon votre version d'Ubuntu)."
+  ok "Paquets système installés."
+else
+  warn "apt-get introuvable : installez manuellement rtl-sdr, gr-gsm, wireshark, python3, node/yarn."
+fi
+
+# ─── 2. Débloquer la clé RTL-SDR (piège classique : pilote TV DVB) ───────────
+if [ ! -f /etc/modprobe.d/blacklist-rtl.conf ]; then
+  info "Désactivation du pilote TV DVB qui bloque la clé RTL-SDR…"
+  echo 'blacklist dvb_usb_rtl28xxu' | sudo tee /etc/modprobe.d/blacklist-rtl.conf >/dev/null
+  warn "Un redémarrage sera nécessaire pour que la clé RTL-SDR soit reconnue (sudo reboot)."
+else
+  ok "Pilote DVB déjà blacklisté."
+fi
+
+# ─── 3. Node.js / Yarn ───────────────────────────────────────────────────────
+if ! command -v node >/dev/null 2>&1; then
+  warn "Node.js absent. Installez Node 18+ (https://nodejs.org) puis relancez."
+fi
+if ! command -v yarn >/dev/null 2>&1; then
+  info "Activation de Yarn via corepack…"
+  corepack enable 2>/dev/null || sudo npm install -g yarn 2>/dev/null || warn "Installez Yarn manuellement (npm i -g yarn)."
+fi
+
+# ─── 4. Backend : venv + dépendances Python ──────────────────────────────────
+info "Configuration du backend (environnement virtuel Python)…"
+cd "$BACKEND"
+python3 -m venv .venv
+# shellcheck disable=SC1091
+source .venv/bin/activate
+pip install --upgrade pip >/dev/null
+pip install -r requirements.txt
+ok "Dépendances backend installées."
+
+# ─── 5. backend/.env (généré si absent, clé de chiffrement fraîche) ──────────
+if [ ! -f "$BACKEND/.env" ]; then
+  info "Génération de backend/.env…"
+  SECRET="$(python -c 'from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())')"
+  cat > "$BACKEND/.env" <<EOF
+MONGO_URL="mongodb://localhost:27017"
+DB_NAME="sdr_recon"
+CORS_ORIGINS="*"
+XTRIX_SECRET_KEY="$SECRET"
+EOF
+  ok "backend/.env créé (clé de chiffrement S XTRIX générée)."
+else
+  ok "backend/.env déjà présent (conservé)."
+fi
+deactivate
+
+# ─── 6. Frontend : dépendances + .env ────────────────────────────────────────
+info "Installation des dépendances frontend (yarn)…"
+cd "$FRONTEND"
+yarn install
+if [ ! -f "$FRONTEND/.env" ]; then
+  echo 'REACT_APP_BACKEND_URL=http://localhost:8001' > "$FRONTEND/.env"
+  ok "frontend/.env créé (REACT_APP_BACKEND_URL=http://localhost:8001)."
+else
+  ok "frontend/.env déjà présent (conservé)."
+fi
+
+# ─── 7. MongoDB ──────────────────────────────────────────────────────────────
+if command -v mongod >/dev/null 2>&1; then
+  ok "MongoDB détecté (mongod)."
+elif command -v docker >/dev/null 2>&1; then
+  warn "MongoDB non installé — un conteneur Docker sera lancé au démarrage (voir run_local.sh)."
+else
+  warn "MongoDB absent : installez MongoDB Community ou Docker (https://www.mongodb.com/try/download/community)."
+fi
+
+echo
+ok "Installation terminée 🎉"
+echo -e "\033[1;36mProchaines étapes :\033[0m"
+echo "  1) Si demandé, redémarrez pour activer la clé RTL-SDR :  sudo reboot"
+echo "  2) Branchez la clé RTL-SDR puis vérifiez :               rtl_test -t"
+echo "  3) Lancez l'application :                                ./run_local.sh"
+echo "  4) Ouvrez http://localhost:3000  →  le badge RTL-SDR passe au vert 🟢"
