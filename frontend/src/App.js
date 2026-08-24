@@ -4,6 +4,7 @@ import { SessionProvider } from "@/context/SessionContext";
 import { Sidebar } from "@/components/Sidebar";
 import { TopBar } from "@/components/TopBar";
 import { Toaster } from "@/components/ui/sonner";
+import { ThreatAlerts } from "@/components/ThreatAlerts";
 import LiveScan from "@/pages/LiveScan";
 import MapCells from "@/pages/MapCells";
 import SessionReplay from "@/pages/SessionReplay";
@@ -34,6 +35,7 @@ function App() {
     <div className="App">
       <SessionProvider>
         <BrowserRouter>
+          <ThreatAlerts />
           <Routes>
             <Route path="/" element={<Navigate to="/live" replace />} />
             <Route path="/live" element={<Shell title={TITLES["/live"]}><LiveScan /></Shell>} />

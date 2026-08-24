@@ -15,7 +15,7 @@ import httpx
 
 from db import db, now_iso
 from scan_engine import ingest_observation
-from gsm_decoder import arfcn_freq_dl
+from gsm_decoder import freq_for_channel
 from enrichment import operator_name
 
 SETTINGS_KEY = "xtrix"
@@ -151,7 +151,7 @@ def map_xtrix_cell(c: dict):
     if None in (mcc, mnc, lac, cid):
         return None, None
 
-    arfcn = _num(_first(c, "arfcn", "earfcn", "uarfcn", "nrarfcn"), 0) or 0
+    arfcn = _num(_first(c, "arfcn", "earfcn", "uarfcn", "nrarfcn", "nr_arfcn"), 0) or 0
     rssi = _f(_first(c, "rssi", "dbm", "rsrp", "signal", "power_dbm"), -100)
     gen = _first(c, "gen", "band", "networkType", "technology", "rat") or ""
     operator = _first(c, "operator", "carrierName", "carrier") or operator_name(mcc, mnc)
@@ -165,7 +165,11 @@ def map_xtrix_cell(c: dict):
         if a is not None:
             neighbors.append(a)
 
-    freq = arfcn_freq_dl(arfcn) if arfcn else (_f(_first(c, "frequency_mhz", "freq", "frequency")) or 0.0)
+    # Prefer a real frequency reported by S XTRIX S; else compute per radio tech
+    # (NR-ARFCN for 5G, EARFCN for 4G, UARFCN for 3G, ARFCN for 2G).
+    freq = _f(_first(c, "frequency_mhz", "freq", "frequency"))
+    if freq is None:
+        freq = freq_for_channel(gen, arfcn)
 
     o = {
         "mcc": mcc, "mnc": mnc, "lac": lac, "cell_id": cid, "arfcn": arfcn,

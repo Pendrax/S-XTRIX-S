@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { useSession } from "@/context/SessionContext";
@@ -6,12 +6,14 @@ import { NewSessionDialog } from "@/components/NewSessionDialog";
 import { XtrixDialog } from "@/components/XtrixDialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
-import { Play, Stop, Usb, GpsFix } from "@phosphor-icons/react";
+import { Play, Stop, Usb, GpsFix, Bell, BellSlash } from "@phosphor-icons/react";
+import { isMuted, setMuted } from "@/lib/alerts";
 import { toast } from "sonner";
 
 export function TopBar({ title }) {
   const { sessions, activeId, setActiveId, active } = useSession();
   const qc = useQueryClient();
+  const [muted, setMutedState] = useState(isMuted());
 
   const { data: hw } = useQuery({ queryKey: ["hardware"], queryFn: api.hardware, refetchInterval: 15000 });
   const running = active?.status === "running";
@@ -64,6 +66,11 @@ export function TopBar({ title }) {
       </div>
 
       <div className="flex items-center gap-3 shrink-0">
+        <button data-testid="alerts-mute-btn" title={muted ? "Alertes menaces coupées" : "Alertes menaces actives"}
+          onClick={() => { const m = !muted; setMuted(m); setMutedState(m); toast[m ? "info" : "success"](m ? "Alertes menaces coupées" : "Alertes menaces activées"); }}
+          className={`w-8 h-8 flex items-center justify-center rounded-sm border border-border bg-surface-elevated hover:bg-white/5 transition-colors ${muted ? "text-muted-foreground" : "text-signal-alert"}`}>
+          {muted ? <BellSlash size={16} /> : <Bell size={16} weight="fill" />}
+        </button>
         <HwBadge ok={hw?.rtl_sdr?.detected} label="RTL-SDR" icon={Usb} />
         <HwBadge ok={hw?.gps?.detected} label="GPS" icon={GpsFix} />
         <XtrixDialog />
