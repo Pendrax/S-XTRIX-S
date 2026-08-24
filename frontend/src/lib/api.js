@@ -54,4 +54,14 @@ export const api = {
   livemonStatus: (id) => client.get(`/sessions/${id}/livemon/status`).then((r) => r.data),
 
   compare: (a, b) => client.get("/compare", { params: { session_a: a, session_b: b } }).then((r) => r.data),
+
+  spectrum: (id) => client.get(`/sessions/${id}/spectrum`).then((r) => r.data),
+  anfrStats: () => client.get("/anfr/stats").then((r) => r.data),
+  anfrNearby: (params) => client.get("/anfr/nearby", { params }).then((r) => r.data),
+  sessionSecurity: (id) => client.get(`/sessions/${id}/security`).then((r) => r.data),
+
+  cryptoHash: (data) => client.post("/crypto/hash", { data }).then((r) => r.data),
+  cryptoIdentify: (value) => client.post("/crypto/identify", { value }).then((r) => r.data),
+  cryptoVerify: (artifact_id, expected) => client.post("/crypto/verify", { artifact_id, expected }).then((r) => r.data),
+  sessionIntegrity: (id) => client.get(`/sessions/${id}/integrity`).then((r) => r.data),
 };

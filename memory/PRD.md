@@ -37,6 +37,12 @@ Outil web local mono-utilisateur pour Ubuntu destiné à l'analyse **passive et 
 - **Décodage GSM avancé (passif/légal)** (2026-08-24): module `gsm_decoder.py` (dissection GSMTAP + SI3 octet par octet, params broadcast, BA list), vue « Décodage GSM », décodeur hex, export transcription. Testé 9/9.
 - **Position temps réel + Capture Wireshark** (2026-08-24): GPS navigateur (watchPosition) + fallback gpsd (`/api/gps/live`), marqueur live + accuracy + trajet auto-enregistré (points GPS → estimation), page « Capture Wireshark » (flux GSMTAP simulateur, `grgsm_livemon` réel bloqué sans matériel, export PCAP, instructions Wireshark). Testé 100%.
 
+- **Spectre/Fréquences, Sécurité BTS (ANFR), Crypto & Intégrité** (2026-08-24):
+  - Analyseur de spectre temps réel horodaté (barres puissance/fréquence par ARFCN + waterfall temps×ARFCN×puissance).
+  - Import du registre officiel **ANFR** (825 517 sites, `anfr_bts` 2dsphere) + module **Sécurité BTS temps réel** : score fiable/suspect/rogue par cellule vs site officiel le plus proche (indice IMSI-catcher), overlay sites ANFR sur carte. `security.py`, endpoints `/anfr/stats|nearby`, `/sessions/{id}/security`.
+  - Module **Crypto & Intégrité LÉGAL** (`integrity.py`) : empreintes SHA-256/512 des artefacts (chaîne de custody), manifest de session, calculateur de hash, identificateur, vérification. Endpoints `/crypto/hash|identify|verify`, `/sessions/{id}/integrity`.
+  - ⚠️ Refus explicite du cracker A5/1 « Kraken » / « décodeur » SHA-256 (interception illégale + hash non réversible). Testé 100% (7/7 backend, 3 pages frontend).
+
 ## Backlog / À venir
 - P1: Détection lost/reappear plus fine, scoring d'anomalies radio, rapports PDF/CSV.
 - P1: Rejouabilité temporelle (slider replay) des observations.

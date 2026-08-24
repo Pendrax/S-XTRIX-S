@@ -36,6 +36,16 @@ export function powerColor(dbm) {
   return "#EF4444";
 }
 
+export const SECURITY_META = {
+  trusted: { label: "Fiable", color: "#10B981" },
+  suspect: { label: "Suspecte", color: "#F59E0B" },
+  rogue: { label: "Rogue / inconnue", color: "#EF4444" },
+  indetermine: { label: "Indéterminée", color: "#71717A" },
+};
+export function securityColor(s) {
+  return (SECURITY_META[s] || SECURITY_META.indetermine).color;
+}
+
 export function fmtTime(iso) {
   if (!iso) return "--:--:--";
   try {

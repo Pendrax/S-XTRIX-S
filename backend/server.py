@@ -20,6 +20,9 @@ from importers import parse_content
 from pcap import write_pcap, build_gsmtap, _wrap_udp_ip_eth, GSMTAP_PORT
 from gsm_decoder import decode_gsmtap, transcribe_cell, transcript_line, cell_transcript_text
 from livemon import livemon, livemon_binary
+from gsm_decoder import arfcn_band, arfcn_freq_dl
+import integrity as crypto
+import security as sec
 
 logging.basicConfig(level=logging.INFO,
                     format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
@@ -473,6 +476,106 @@ async def livemon_stop(session_id: str):
 @api.get("/sessions/{session_id}/livemon/status")
 async def livemon_status(session_id: str):
     return livemon.status(session_id)
+
+
+# ---------------- Spectrum / frequency rendering (real-time) ----------------
+@api.get("/sessions/{session_id}/spectrum")
+async def spectrum(session_id: str, window: int = 500):
+    obs = await db.observations.find({"session_id": session_id}, {"_id": 0}) \
+        .sort("timestamp", -1).to_list(window)
+    bins = {}
+    for o in obs:
+        a = o["arfcn"]
+        if a not in bins:
+            bins[a] = {"arfcn": a, "frequency_mhz": o.get("frequency_mhz") or arfcn_freq_dl(a),
+                       "band": o.get("band") or arfcn_band(a), "operator": o.get("operator", ""),
+                       "cell_id": o.get("cell_id"), "lac": o.get("lac"),
+                       "power_dbm": o["power_dbm"], "last_seen": o["timestamp"],
+                       "count": 0, "peak_dbm": o["power_dbm"]}
+        b = bins[a]
+        b["count"] += 1
+        b["peak_dbm"] = max(b["peak_dbm"], o["power_dbm"])
+    out = sorted(bins.values(), key=lambda x: x["frequency_mhz"])
+    return {"timestamp": now_iso(), "sample_size": len(obs), "bins": out}
+
+
+# ---------------- ANFR reference & real-time BTS security ----------------
+@api.get("/anfr/stats")
+async def anfr_stats():
+    return await sec.anfr_stats(db)
+
+
+@api.get("/anfr/nearby")
+async def anfr_nearby(lat: float, lon: float, radius_m: int = 3000,
+                      operator: Optional[str] = None, limit: int = 200):
+    return await sec.anfr_nearby(db, lat, lon, operator=operator, max_m=radius_m, limit=limit)
+
+
+@api.get("/sessions/{session_id}/security")
+async def session_security(session_id: str):
+    cells = await db.cells.find({"session_ids": session_id}, {"_id": 0, "point_stats": 0}) \
+        .sort("last_seen", -1).to_list(3000)
+    return await sec.assess_session(db, cells)
+
+
+# ---------------- Crypto & integrity (LEGAL: hashing / chain-of-custody) ----------------
+@api.post("/crypto/hash")
+async def crypto_hash(body: dict = Body(...)):
+    data = (body.get("data") or "")
+    return crypto.hash_all(data.encode("utf-8"))
+
+
+@api.post("/crypto/identify")
+async def crypto_identify(body: dict = Body(...)):
+    return crypto.identify_hash(body.get("value") or "")
+
+
+@api.post("/crypto/verify")
+async def crypto_verify(body: dict = Body(...)):
+    art = await db.artifacts.find_one({"id": body.get("artifact_id")}, {"_id": 0})
+    if not art:
+        raise HTTPException(404, "Artefact introuvable")
+    path = ARTIFACT_DIR / art["filename"]
+    if not path.exists():
+        raise HTTPException(404, "Fichier absent")
+    h = crypto.file_hashes(str(path))
+    expected = (body.get("expected") or "").strip().lower()
+    algo = "sha512" if len(expected) == 128 else "sha256"
+    computed = h[algo]
+    return {"algo": algo, "computed": computed, "expected": expected,
+            "match": bool(expected) and expected == computed, "size": h["size"]}
+
+
+@api.get("/sessions/{session_id}/integrity")
+async def session_integrity(session_id: str):
+    s = await db.sessions.find_one({"id": session_id}, {"_id": 0})
+    if not s:
+        raise HTTPException(404, "Session introuvable")
+    artifacts = await db.artifacts.find({"session_id": session_id}, {"_id": 0}) \
+        .sort("created_at", -1).to_list(200)
+    items = []
+    for a in artifacts:
+        path = ARTIFACT_DIR / a["filename"]
+        entry = {"filename": a["filename"], "type": a["type"], "packets": a.get("packets", 0),
+                 "created_at": a.get("created_at"), "artifact_id": a["id"]}
+        if path.exists():
+            fh = crypto.file_hashes(str(path))
+            entry.update({"size": fh["size"], "sha256": fh["sha256"], "sha512": fh["sha512"]})
+        else:
+            entry.update({"size": 0, "sha256": None, "sha512": None, "missing": True})
+        items.append(entry)
+    obs_n = await db.observations.count_documents({"session_id": session_id})
+    cells_n = await db.cells.count_documents({"session_ids": session_id})
+    events_n = await db.events.count_documents({"session_id": session_id})
+    manifest = {
+        "session_id": session_id, "session_name": s.get("name"),
+        "created_at": s.get("created_at"), "generated_at": now_iso(),
+        "observations": obs_n, "cells": cells_n, "events": events_n,
+        "artifacts": items,
+    }
+    manifest_json = json.dumps(manifest, sort_keys=True, ensure_ascii=False)
+    manifest_sha256 = crypto.hash_all(manifest_json.encode("utf-8"))["sha256"]
+    return {"manifest": manifest, "manifest_sha256": manifest_sha256}
 
 
 # ---------------- Compare sessions ----------------
