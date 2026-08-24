@@ -8,8 +8,9 @@ import LiveScan from "@/pages/LiveScan";
 import MapCells from "@/pages/MapCells";
 import SessionReplay from "@/pages/SessionReplay";
 import Decoder from "@/pages/Decoder";
+import Capture from "@/pages/Capture";
 
-const TITLES = { "/live": "Live Scan", "/map": "Map & Cells", "/decode": "Décodage GSM", "/replay": "Session Replay" };
+const TITLES = { "/live": "Live Scan", "/map": "Map & Cells", "/decode": "Décodage GSM", "/capture": "Capture Wireshark", "/replay": "Session Replay" };
 
 function Shell({ title, children }) {
   return (
@@ -33,6 +34,7 @@ function App() {
             <Route path="/live" element={<Shell title={TITLES["/live"]}><LiveScan /></Shell>} />
             <Route path="/map" element={<Shell title={TITLES["/map"]}><MapCells /></Shell>} />
             <Route path="/decode" element={<Shell title={TITLES["/decode"]}><Decoder /></Shell>} />
+            <Route path="/capture" element={<Shell title={TITLES["/capture"]}><Capture /></Shell>} />
             <Route path="/replay" element={<Shell title={TITLES["/replay"]}><SessionReplay /></Shell>} />
           </Routes>
         </BrowserRouter>

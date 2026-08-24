@@ -32,6 +32,11 @@ Outil web local mono-utilisateur pour Ubuntu destiné à l'analyse **passive et 
 ## Edge cases gérés
 - Données RF instables (fade intermittent, mutations de cellules), doublons fusionnés par cell_key, GPS absent (point par défaut auto), estimation prudente si peu d'observations, nettoyage session.
 
+## Implémenté — itérations suivantes
+- **Mode RTL-SDR réel** (2026-08-24): sélecteur simulateur/hardware par session, adaptateur `RealRTLSDR` via `grgsm_scanner`, blocage si matériel absent. Testé 7/7.
+- **Décodage GSM avancé (passif/légal)** (2026-08-24): module `gsm_decoder.py` (dissection GSMTAP + SI3 octet par octet, params broadcast, BA list), vue « Décodage GSM », décodeur hex, export transcription. Testé 9/9.
+- **Position temps réel + Capture Wireshark** (2026-08-24): GPS navigateur (watchPosition) + fallback gpsd (`/api/gps/live`), marqueur live + accuracy + trajet auto-enregistré (points GPS → estimation), page « Capture Wireshark » (flux GSMTAP simulateur, `grgsm_livemon` réel bloqué sans matériel, export PCAP, instructions Wireshark). Testé 100%.
+
 ## Backlog / À venir
 - P1: Détection lost/reappear plus fine, scoring d'anomalies radio, rapports PDF/CSV.
 - P1: Rejouabilité temporelle (slider replay) des observations.

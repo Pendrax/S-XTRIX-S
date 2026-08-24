@@ -60,6 +60,19 @@ body {
 .leaflet-bar a { background: #121214 !important; color: #fff !important; border-color: rgba(255,255,255,0.1) !important; }
 
 .mono { font-family: "JetBrains Mono", monospace; }
+
+/* Real-time GPS marker */
+.gps-dot {
+    width: 14px; height: 14px; border-radius: 50%;
+    background: #22D3EE; border: 2px solid #0a0a0f;
+    box-shadow: 0 0 0 0 rgba(34, 211, 238, 0.7);
+    animation: gps-pulse 1.6s ease-out infinite;
+}
+@keyframes gps-pulse {
+    0% { box-shadow: 0 0 0 0 rgba(34, 211, 238, 0.6); }
+    70% { box-shadow: 0 0 0 14px rgba(34, 211, 238, 0); }
+    100% { box-shadow: 0 0 0 0 rgba(34, 211, 238, 0); }
+}
 .grain::before {
     content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 1;
     opacity: 0.025;

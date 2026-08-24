@@ -1,5 +1,6 @@
 import os
 import time
+import json
 import socket
 import shutil
 import asyncio
@@ -18,6 +19,7 @@ from scan_engine import manager, ingest_observation, detect_rtlsdr, hardware_rea
 from importers import parse_content
 from pcap import write_pcap, build_gsmtap, _wrap_udp_ip_eth, GSMTAP_PORT
 from gsm_decoder import decode_gsmtap, transcribe_cell, transcript_line, cell_transcript_text
+from livemon import livemon, livemon_binary
 
 logging.basicConfig(level=logging.INFO,
                     format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
@@ -396,6 +398,81 @@ async def live_stop(session_id: str):
 @api.get("/sessions/{session_id}/live/status")
 async def live_status(session_id: str):
     return live.status(session_id)
+
+
+# ---------------- Real-time GPS (browser posts points; gpsd fallback) ----------------
+def _read_gpsd(host="127.0.0.1", port=2947, timeout=1.5):
+    try:
+        s = socket.create_connection((host, port), timeout=timeout)
+        s.sendall(b'?WATCH={"enable":true,"json":true};\n')
+        s.settimeout(timeout)
+        deadline = time.time() + timeout
+        buf = b""
+        while time.time() < deadline:
+            try:
+                chunk = s.recv(4096)
+            except socket.timeout:
+                break
+            if not chunk:
+                break
+            buf += chunk
+            for line in buf.split(b"\n"):
+                try:
+                    obj = json.loads(line)
+                except Exception:
+                    continue
+                if obj.get("class") == "TPV" and obj.get("lat") is not None:
+                    s.close()
+                    return {"available": True, "source": "gpsd", "lat": obj["lat"],
+                            "lon": obj["lon"], "alt": obj.get("alt"),
+                            "speed": obj.get("speed"), "accuracy_m": obj.get("eph")}
+        s.close()
+    except Exception:
+        pass
+    return {"available": False, "source": "gpsd"}
+
+
+@api.get("/gps/live")
+def gps_live():
+    """Best-effort local gpsd fix. Returns available=false where gpsd is absent."""
+    return _read_gpsd()
+
+
+# ---------------- grgsm_livemon (real RTL-SDR -> Wireshark) ----------------
+@api.get("/capture/tools")
+def capture_tools():
+    return {
+        "livemon_binary": livemon_binary(),
+        "livemon_available": livemon_binary() is not None,
+        "hardware_ready": hardware_ready(),
+        "wireshark": shutil.which("wireshark") is not None or shutil.which("tshark") is not None,
+        "gsmtap_port": GSMTAP_PORT,
+        "wireshark_hint": f'wireshark -k -Y gsmtap -i lo   # (filtre "gsmtap", UDP {GSMTAP_PORT})',
+    }
+
+
+@api.post("/sessions/{session_id}/livemon/start")
+async def livemon_start(session_id: str, body: dict = Body(default={})):
+    if not hardware_ready():
+        raise HTTPException(400, "Matériel RTL-SDR absent — grgsm_livemon nécessite un RTL-SDR local")
+    if not livemon_binary():
+        raise HTTPException(400, "grgsm_livemon introuvable (gr-gsm non installé)")
+    try:
+        return await livemon.start(session_id, arfcn=body.get("arfcn"),
+                                   freq_mhz=body.get("freq_mhz"), gain=body.get("gain"))
+    except Exception as e:
+        raise HTTPException(400, str(e))
+
+
+@api.post("/sessions/{session_id}/livemon/stop")
+async def livemon_stop(session_id: str):
+    await livemon.stop(session_id)
+    return livemon.status(session_id)
+
+
+@api.get("/sessions/{session_id}/livemon/status")
+async def livemon_status(session_id: str):
+    return livemon.status(session_id)
 
 
 # ---------------- Compare sessions ----------------

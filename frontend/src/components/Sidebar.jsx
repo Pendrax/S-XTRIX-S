@@ -1,11 +1,12 @@
 import React from "react";
 import { NavLink } from "react-router-dom";
-import { Waveform, MapTrifold, ClockCounterClockwise, Broadcast, Binary } from "@phosphor-icons/react";
+import { Waveform, MapTrifold, ClockCounterClockwise, Broadcast, Binary, ShareNetwork } from "@phosphor-icons/react";
 
 const NAV = [
   { to: "/live", label: "Live Scan", icon: Waveform, testid: "nav-live" },
   { to: "/map", label: "Map & Cells", icon: MapTrifold, testid: "nav-map" },
   { to: "/decode", label: "Décodage GSM", icon: Binary, testid: "nav-decode" },
+  { to: "/capture", label: "Capture Wireshark", icon: ShareNetwork, testid: "nav-capture" },
   { to: "/replay", label: "Session Replay", icon: ClockCounterClockwise, testid: "nav-replay" },
 ];
 

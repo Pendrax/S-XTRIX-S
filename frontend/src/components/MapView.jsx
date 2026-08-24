@@ -1,6 +1,14 @@
 import React, { useEffect } from "react";
-import { MapContainer, TileLayer, CircleMarker, Popup, useMap } from "react-leaflet";
+import { MapContainer, TileLayer, CircleMarker, Circle, Polyline, Marker, Popup, useMap } from "react-leaflet";
+import L from "leaflet";
 import { operatorColor, confidenceColor } from "@/lib/format";
+
+const meIcon = L.divIcon({
+  className: "",
+  html: '<div class="gps-dot"></div>',
+  iconSize: [20, 20],
+  iconAnchor: [10, 10],
+});
 
 function Recenter({ center }) {
   const map = useMap();
@@ -10,8 +18,16 @@ function Recenter({ center }) {
   return null;
 }
 
-export function MapView({ cells = [], points = [], onSelect, center }) {
-  const c = center || (points[0] ? [points[0].lat, points[0].lon] : [48.8566, 2.3522]);
+function Follow({ pos }) {
+  const map = useMap();
+  useEffect(() => {
+    if (pos) map.panTo([pos.lat, pos.lon], { animate: true });
+  }, [pos?.lat, pos?.lon]); // eslint-disable-line
+  return null;
+}
+
+export function MapView({ cells = [], points = [], onSelect, center, livePos, gpsTrack = [], follow }) {
+  const c = center || (livePos ? [livePos.lat, livePos.lon] : (points[0] ? [points[0].lat, points[0].lon] : [48.8566, 2.3522]));
 
   return (
     <MapContainer center={c} zoom={13} className="h-full w-full" zoomControl={true} data-testid="leaflet-map">
@@ -21,10 +37,18 @@ export function MapView({ cells = [], points = [], onSelect, center }) {
         className="dark-tiles"
       />
       <Recenter center={center} />
+      {follow && livePos && <Follow pos={livePos} />}
+
+      {gpsTrack.length > 1 && (
+        <Polyline positions={gpsTrack.map((p) => [p.lat, p.lon])}
+          pathOptions={{ color: "#007AFF", weight: 2, opacity: 0.5, dashArray: "4 4" }} />
+      )}
 
       {points.map((p) => (
-        <CircleMarker key={p.id} center={[p.lat, p.lon]} radius={7}
-          pathOptions={{ color: "#007AFF", fillColor: "#007AFF", fillOpacity: 0.9, weight: 2 }}>
+        <CircleMarker key={p.id} center={[p.lat, p.lon]} radius={p.source === "gps" ? 4 : 7}
+          pathOptions={{ color: p.source === "gps" ? "#38BDF8" : "#007AFF",
+            fillColor: p.source === "gps" ? "#38BDF8" : "#007AFF",
+            fillOpacity: p.source === "gps" ? 0.5 : 0.9, weight: 2 }}>
           <Popup>
             <div className="mono text-xs">
               <b>{p.name}</b><br />{p.lat.toFixed(5)}, {p.lon.toFixed(5)}<br />{p.source}
@@ -32,6 +56,24 @@ export function MapView({ cells = [], points = [], onSelect, center }) {
           </Popup>
         </CircleMarker>
       ))}
+
+      {livePos && (
+        <>
+          {livePos.accuracy ? (
+            <Circle center={[livePos.lat, livePos.lon]} radius={Math.min(livePos.accuracy, 500)}
+              pathOptions={{ color: "#22D3EE", fillColor: "#22D3EE", fillOpacity: 0.08, weight: 1 }} />
+          ) : null}
+          <Marker position={[livePos.lat, livePos.lon]} icon={meIcon}>
+            <Popup>
+              <div className="mono text-xs">
+                <b>Ma position (temps réel)</b><br />
+                {livePos.lat.toFixed(6)}, {livePos.lon.toFixed(6)}<br />
+                {livePos.accuracy ? `±${Math.round(livePos.accuracy)} m` : ""} · {livePos.source || "gps"}
+              </div>
+            </Popup>
+          </Marker>
+        </>
+      )}
 
       {cells.filter((cl) => cl.est_lat && cl.est_lon).map((cl) => (
         <CircleMarker key={cl.cell_key} center={[cl.est_lat, cl.est_lon]}

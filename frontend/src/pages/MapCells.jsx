@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useRef, useEffect } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { useSession } from "@/context/SessionContext";
@@ -8,13 +8,21 @@ import { CellDetailPanel } from "@/components/CellDetailPanel";
 import { operatorColor, confidenceColor } from "@/lib/format";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
+import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Slider } from "@/components/ui/slider";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { MapPinPlus, MagnifyingGlass } from "@phosphor-icons/react";
+import { MapPinPlus, MagnifyingGlass, NavigationArrow } from "@phosphor-icons/react";
 import { toast } from "sonner";
 
 const OPERATORS = ["Orange", "SFR", "Free Mobile", "Bouygues Telecom"];
+
+function haversine(a, b, c, d) {
+  const R = 6371000, p1 = a * Math.PI / 180, p2 = c * Math.PI / 180;
+  const dp = (c - a) * Math.PI / 180, dl = (d - b) * Math.PI / 180;
+  const x = Math.sin(dp / 2) ** 2 + Math.cos(p1) * Math.cos(p2) * Math.sin(dl / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(x));
+}
 
 export default function MapCells() {
   const { active } = useSession();
@@ -28,6 +36,16 @@ export default function MapCells() {
   const [panelOpen, setPanelOpen] = useState(false);
   const [center, setCenter] = useState(null);
   const [addPt, setAddPt] = useState({ lat: "", lon: "", name: "" });
+
+  // Real-time GPS
+  const [gpsOn, setGpsOn] = useState(false);
+  const [autoRecord, setAutoRecord] = useState(true);
+  const [livePos, setLivePos] = useState(null);
+  const [gpsTrack, setGpsTrack] = useState([]);
+  const watchId = useRef(null);
+  const lastRec = useRef({ t: 0, lat: null, lon: null });
+  const gpsWarned = useRef(false);
+  const [gpsdMode, setGpsdMode] = useState(false);
 
   const params = { session_id: id };
   if (operator !== "all") params.operator = operator;
@@ -58,6 +76,57 @@ export default function MapCells() {
     if (!addPt.lat || !addPt.lon) return toast.error("Coordonnées requises");
     addPointM.mutate({ session_id: id, name: addPt.name || "Point de mesure", lat: parseFloat(addPt.lat), lon: parseFloat(addPt.lon), source: "manual" });
   };
+
+  // ---- Real-time GPS ----
+  const onLivePos = (lat, lon, accuracy, source) => {
+    setLivePos({ lat, lon, accuracy, source });
+    setGpsTrack((t) => (t.length && haversine(t[t.length - 1].lat, t[t.length - 1].lon, lat, lon) < 3
+      ? t : [...t.slice(-250), { lat, lon }]));
+    if (!autoRecord || !id) return;
+    const now = Date.now();
+    const moved = lastRec.current.lat == null ? Infinity
+      : haversine(lastRec.current.lat, lastRec.current.lon, lat, lon);
+    if (moved > 25 || now - lastRec.current.t > 12000) {
+      lastRec.current = { t: now, lat, lon };
+      api.addPoint({ session_id: id, name: "Trajet GPS", lat, lon, source: "gps", accuracy_m: accuracy })
+        .then(() => qc.invalidateQueries({ queryKey: ["points", id] })).catch(() => {});
+    }
+  };
+
+  useEffect(() => {
+    if (!gpsOn) {
+      if (watchId.current != null && navigator.geolocation) navigator.geolocation.clearWatch(watchId.current);
+      watchId.current = null; gpsWarned.current = false; setGpsdMode(false); setLivePos(null); setGpsTrack([]);
+      return;
+    }
+    if (navigator.geolocation) {
+      watchId.current = navigator.geolocation.watchPosition(
+        (p) => onLivePos(p.coords.latitude, p.coords.longitude, p.coords.accuracy, "device"),
+        (err) => {
+          setGpsdMode(true);
+          if (err.code === 1 && !gpsWarned.current) {
+            gpsWarned.current = true;
+            toast.message("GPS navigateur refusé — bascule sur gpsd local");
+          }
+        },
+        { enableHighAccuracy: true, maximumAge: 2000, timeout: 10000 }
+      );
+    } else {
+      setGpsdMode(true);
+    }
+    return () => {
+      if (watchId.current != null && navigator.geolocation) navigator.geolocation.clearWatch(watchId.current);
+      watchId.current = null;
+    };
+  }, [gpsOn]); // eslint-disable-line
+
+  const { data: gpsd } = useQuery({
+    queryKey: ["gpsd"], queryFn: api.gpsLive,
+    enabled: gpsOn && gpsdMode, refetchInterval: 3000,
+  });
+  useEffect(() => {
+    if (gpsd?.available) onLivePos(gpsd.lat, gpsd.lon, gpsd.accuracy_m, "gpsd");
+  }, [gpsd]); // eslint-disable-line
 
   const mapCenter = useMemo(() => center, [center]);
 
@@ -135,7 +204,34 @@ export default function MapCells() {
 
       {/* Map */}
       <div className="flex-1 relative min-w-0">
-        <MapView cells={cells} points={points} onSelect={open} center={mapCenter} />
+        <MapView cells={cells} points={points} onSelect={open} center={mapCenter}
+          livePos={livePos} gpsTrack={gpsTrack} follow={gpsOn} />
+
+        {/* Real-time GPS control */}
+        <div className="absolute top-3 left-3 z-[500] bg-black/70 backdrop-blur-md border border-border rounded-sm px-3 py-2.5 w-56" data-testid="gps-control">
+          <div className="flex items-center gap-2">
+            <NavigationArrow size={15} weight={gpsOn ? "fill" : "regular"} className={gpsOn ? "text-signal-active" : "text-muted-foreground"} />
+            <span className="text-xs font-medium flex-1">Position temps réel</span>
+            <Switch data-testid="gps-toggle" checked={gpsOn} onCheckedChange={setGpsOn} />
+          </div>
+          {gpsOn && (
+            <div className="mt-2 space-y-1.5">
+              <div className="flex items-center justify-between text-[10px]">
+                <span className="text-muted-foreground">Enregistrer le trajet</span>
+                <Switch data-testid="autorecord-toggle" checked={autoRecord} onCheckedChange={setAutoRecord} className="scale-90" />
+              </div>
+              <div className="mono text-[10px] text-muted-foreground leading-relaxed" data-testid="gps-readout">
+                {livePos ? (
+                  <>
+                    <span className="text-signal-active">{livePos.lat.toFixed(6)}, {livePos.lon.toFixed(6)}</span><br />
+                    {livePos.accuracy ? `±${Math.round(livePos.accuracy)} m` : ""} · src {livePos.source} · {gpsTrack.length} pts
+                  </>
+                ) : "Acquisition du signal GPS…"}
+              </div>
+            </div>
+          )}
+        </div>
+
         <div className="absolute top-3 right-3 z-[500] bg-black/60 backdrop-blur-md border border-border rounded-sm px-3 py-2 text-[10px] mono text-muted-foreground pointer-events-none">
           {cells.length} cellules · {points.length} points · taille = confiance
         </div>

@@ -3,7 +3,7 @@ import { useQuery, useMutation } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { useSession } from "@/context/SessionContext";
 import { EmptyState } from "@/components/common";
-import { operatorColor, fmtTime } from "@/lib/format";
+import { operatorColor, fmtTime, copyToClipboard } from "@/lib/format";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -158,7 +158,7 @@ export default function Decoder() {
             <Binary size={16} className="text-primary" />
             <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Décodage System Information</span>
             {transcript && (
-              <button data-testid="copy-hex-btn" onClick={() => { navigator.clipboard.writeText(transcript.gsmtap_hex); toast.success("GSMTAP hex copié"); }}
+              <button data-testid="copy-hex-btn" onClick={async () => { const ok = await copyToClipboard(transcript.gsmtap_hex); toast[ok ? "success" : "error"](ok ? "GSMTAP hex copié" : "Copie impossible"); }}
                 className="ml-auto flex items-center gap-1 text-[10px] mono text-muted-foreground hover:text-foreground">
                 <Copy size={12} /> copier hex
               </button>
