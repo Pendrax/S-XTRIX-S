@@ -17,7 +17,7 @@ const CHUNK = 4 * 1024 * 1024;
 const KIND_LABEL = { cfile: "cfile", bursts: "bursts", raw: "I/Q brut" };
 const DURATIONS = [10, 20, 30, 60];
 
-function CfileCapture({ tools, onDone }) {
+function CfileCapture({ onDone }) {
   const [arfcn, setArfcn] = useState("");
   const [freq, setFreq] = useState("");
   const [seconds, setSeconds] = useState("20");
@@ -54,6 +54,7 @@ function CfileCapture({ tools, onDone }) {
   }, [st?.phase, st?.filename]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const running = !!st?.running;
+  const rtlOk = st?.rtl_sdr;
   const freqHit = freq.trim() && !arfcn ? freqToArfcn(freq.replace(",", ".")) : null;
   const rate = Number(sampRate) || 1000000;
   const secs = Math.max(5, Math.min(120, Number(seconds) || 0));
@@ -65,7 +66,7 @@ function CfileCapture({ tools, onDone }) {
         <RadioButton size={13} className="text-signal-alert" />
         <span className="text-[10px] font-semibold uppercase tracking-wide flex-1">Enregistrer une capture (.cfile)</span>
       </div>
-      {!tools?.rtl_sdr && (
+      {st && !st.rtl_sdr && (
         <p className="text-[10px] mono text-signal-alert" data-testid="capture-unavailable">
           rtl_sdr introuvable — disponible en local (RTL-SDR)
         </p>
@@ -143,7 +144,7 @@ function CfileCapture({ tools, onDone }) {
         </Button>
       ) : (
         <Button data-testid="capture-start-btn" size="sm" onClick={() => startM.mutate()}
-          disabled={startM.isPending || !tools?.rtl_sdr || (!arfcn.trim() && !freq.trim())}
+          disabled={startM.isPending || !rtlOk || (!arfcn.trim() && !freq.trim())}
           className="w-full h-8 gap-1.5 rounded-sm text-xs">
           <Waveform size={13} /> Enregistrer
         </Button>
@@ -327,7 +328,7 @@ export default function FileDecoder() {
             cfile, bursts ou I/Q brut <span className="mono">rtl_sdr</span> (converti automatiquement).
           </p>
         </div>
-        <CfileCapture tools={tools} onDone={onCaptured} />
+        <CfileCapture onDone={onCaptured} />
         <ScrollArea className="flex-1">
           <div className="p-2 space-y-1" data-testid="decode-file-list">
             {list.length === 0 && (
