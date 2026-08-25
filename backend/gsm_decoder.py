@@ -17,6 +17,7 @@ import struct
 import hashlib
 
 from pcap import build_gsmtap
+from si_decoder import decode_si_body, decode_dcch
 
 # ---- Static reference tables (all public GSM broadcast semantics) ----
 GSMTAP_TYPES = {0x01: "UM (Air/Uu)", 0x02: "ABIS", 0x03: "UM_BURST", 0x04: "SIM",
@@ -28,11 +29,6 @@ SI_MSG_TYPES = {0x19: "System Information Type 1", 0x1a: "System Information Typ
                 0x1b: "System Information Type 3", 0x1c: "System Information Type 4",
                 0x1d: "System Information Type 5", 0x1e: "System Information Type 6",
                 0x02: "System Information Type 2bis", 0x03: "System Information Type 2ter"}
-CCCH_CONF = {0: "1 CCCH, non combiné SDCCH", 1: "1 CCCH, combiné SDCCH",
-             2: "2 CCCH", 4: "3 CCCH", 6: "4 CCCH"}
-DTX_BCCH = {0: "MS peut utiliser DTX", 1: "MS doit utiliser DTX", 2: "MS ne doit pas utiliser DTX"}
-RLT = lambda v: f"{(v + 1) * 4} SACCH ({(v + 1) * 4} trames)"
-MAX_RETRANS = {0: 1, 1: 2, 2: 4, 3: 7}
 
 
 def arfcn_band(arfcn: int) -> str:
@@ -162,7 +158,10 @@ def decode_gsmtap(data: bytes) -> dict:
     }
     if payload:
         try:
-            out["l3"] = decode_si_l3(payload)
+            if (sub_type & 0x7F) in (0x06, 0x07, 0x08):
+                out["l3"] = decode_dcch_l3(payload)
+            else:
+                out["l3"] = decode_si_l3(payload)
         except Exception as e:
             out["l3_error"] = str(e)
     return out
@@ -186,7 +185,7 @@ def _decode_lai(o: bytes) -> dict:
 
 
 def decode_si_l3(payload: bytes) -> dict:
-    """Decode the Layer-3 header + (for SI3) the LAI & Cell Identity."""
+    """Decode the Layer-3 header + the full SI body (real bits only)."""
     if len(payload) < 3:
         raise ValueError("Payload L3 trop court")
     pseudo_len = payload[0] >> 2
@@ -196,11 +195,15 @@ def decode_si_l3(payload: bytes) -> dict:
            "protocol": "RR (Radio Resources)" if pd == 0x06 else f"PD 0x{pd:02x}",
            "message_type": SI_MSG_TYPES.get(msg_type, f"0x{msg_type:02x}"),
            "message_type_code": msg_type}
-    if msg_type == 0x1b and len(payload) >= 10:  # SI Type 3
-        ci = (payload[3] << 8) | payload[4]
-        res["cell_identity"] = ci
-        res["lai"] = _decode_lai(payload[5:10])
+    res.update(decode_si_body(msg_type, payload[3:]))
     return res
+
+
+def decode_dcch_l3(payload: bytes) -> dict:
+    """Dedicated channel (SDCCH/SACCH) RR decode — Cipher Mode Command only."""
+    d = decode_dcch(payload)
+    d.setdefault("message_type", f"0x{d.get('message_type_code', 0):02x}")
+    return d
 
 
 # ---------------- Deterministic broadcast parameter set ----------------
@@ -208,84 +211,46 @@ def _h(cell_key: str) -> int:
     return int(hashlib.md5(cell_key.encode(), usedforsecurity=False).hexdigest(), 16)
 
 
-def broadcast_params(cell_key: str, arfcn: int, neighbors=None, ciphering=None,
-                     cro=None, rogue=False) -> dict:
-    h = _h(cell_key)
-    ccch = [0, 1, 2, 4, 6][h % 5]
-    if neighbors is not None:
-        ba = [a for a in neighbors if a != arfcn][:8]
-    else:
-        ba = sorted({((h >> (i * 3)) % 124) + 1 for i in range(4 + h % 4)})
-        ba = [a for a in ba if a != arfcn][:8]
-    if ciphering is None:
-        ciphering = "A5/0" if rogue else ["A5/1", "A5/1", "A5/3"][h % 3]
-    if cro is None:
-        cro = 40 if rogue else [0, 0, 2, 4, 6, 8][(h >> 15) % 6]
-    return {
-        "control_channel_description": {
-            "att_allowed": bool(h & 1),
-            "bs_ag_blks_res": (h >> 1) & 0x7,
-            "ccch_conf": ccch,
-            "ccch_conf_label": CCCH_CONF.get(ccch, str(ccch)),
-            "bs_pa_mfrms": 2 + ((h >> 4) % 8),
-            "t3212_min": [0, 6, 12, 30, 60, 120, 240][(h >> 7) % 7],
-        },
-        "cell_options_bcch": {
-            "power_control_indicator": bool((h >> 10) & 1),
-            "dtx": DTX_BCCH[(h >> 11) % 3],
-            "radio_link_timeout": RLT((h >> 13) % 16),
-            "ciphering": ciphering,
-        },
-        "cell_selection_parameters": {
-            "cell_reselect_hysteresis_db": [0, 2, 4, 6, 8, 10, 12, 14][(h >> 17) % 8],
-            "cell_reselect_offset_db": cro,
-            "ms_txpwr_max_cch_dbm": [5, 8, 11, 15, 19, 23, 27, 30][(h >> 20) % 8],
-            "rxlev_access_min_dbm": -110 + ((h >> 23) % 40),
-            "acs": bool((h >> 24) & 1),
-            "neci": bool((h >> 25) & 1),
-        },
-        "rach_control_parameters": {
-            "max_retrans": MAX_RETRANS[(h >> 26) & 0x3],
-            "tx_integer": [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 14, 16, 20, 25, 32, 50][(h >> 28) % 16],
-            "cell_barred": False,  # passive lab: cells are observed, never barred by us
-            "emergency_call_allowed": True,
-            "access_control_classes_barred": [],
-        },
-        "gprs_indicator": {
-            "supported": bool((h >> 3) & 1),
-            "ra_colour": (h >> 6) & 0x7,
-            "si13_position": "BCCH Norm" if (h >> 9) & 1 else "BCCH Ext",
-        },
-        "ba_list_neighbours": [
-            {"arfcn": a, "band": arfcn_band(a), "freq_dl_mhz": arfcn_freq_dl(a)} for a in ba
-        ],
-    }
-
-
-def real_broadcast(neighbors=None, ciphering=None, cro=None) -> dict:
+def real_broadcast(neighbors=None, ciphering=None, cro=None, si=None) -> dict:
     """Broadcast metadata built ONLY from observed/real values (no synthesis).
 
-    Fields that were not observed stay None / empty so the threat engine never
-    fabricates SI3 data for a real cell.
+    `si` carries the Information Elements actually decoded from real SI 1/2/3/4
+    frames. Fields that were not observed stay None / empty so the threat engine
+    never fabricates SI data for a real cell.
     """
+    si = si or {}
     ba = []
-    if neighbors:
-        seen = set()
-        for a in neighbors:
-            try:
-                a = int(a)
-            except (TypeError, ValueError):
-                continue
-            if a in seen:
-                continue
-            seen.add(a)
-            ba.append({"arfcn": a, "band": arfcn_band(a), "freq_dl_mhz": arfcn_freq_dl(a)})
-    return {
+    seen = set()
+    for a in (neighbors or []):
+        try:
+            a = int(a)
+        except (TypeError, ValueError):
+            continue
+        if a in seen:
+            continue
+        seen.add(a)
+        ba.append({"arfcn": a, "band": arfcn_band(a), "freq_dl_mhz": arfcn_freq_dl(a)})
+
+    co = dict(si.get("cell_options_bcch") or {})
+    co["ciphering"] = ciphering
+    cs = dict(si.get("cell_selection_parameters") or {})
+    if cro is not None:
+        cs["cell_reselect_offset_db"] = cro
+    cs.setdefault("cell_reselect_offset_db", None)
+
+    out = {
         "observed_only": True,
-        "cell_options_bcch": {"ciphering": ciphering},
-        "cell_selection_parameters": {"cell_reselect_offset_db": cro},
+        "cell_options_bcch": co,
+        "cell_selection_parameters": cs,
         "ba_list_neighbours": ba,
     }
+    if si.get("neighbour_format"):
+        out["ba_list_format"] = si["neighbour_format"]
+    for k in ("control_channel_description", "rach_control_parameters",
+              "gprs_indicator", "si_seen"):
+        if si.get(k):
+            out[k] = si[k]
+    return out
 
 
 
@@ -371,7 +336,8 @@ def transcribe_cell(cell: dict) -> dict:
         {"title": "Cell Selection Parameters", "badge": None, "fields": [
             ["Cell Reselect Hysteresis", f(cs, "cell_reselect_hysteresis_db", lambda x: f"{x} dB")],
             ["Cell Reselect Offset (CRO)", (f"{cs['cell_reselect_offset_db']} dB" if cs.get("cell_reselect_offset_db") is not None else NA)],
-            ["MS_TXPWR_MAX_CCH", f(cs, "ms_txpwr_max_cch_dbm", lambda x: f"{x} dBm")],
+            ["MS_TXPWR_MAX_CCH", (f"{cs['ms_txpwr_max_cch_dbm']} dBm" if cs.get("ms_txpwr_max_cch_dbm") is not None
+                                  else f(cs, "ms_txpwr_max_cch", lambda x: f"niveau {x}"))],
             ["RXLEV_ACCESS_MIN", f(cs, "rxlev_access_min_dbm", lambda x: f"{x} dBm")],
             ["ACS", f(cs, "acs", yn)],
             ["NECI", f(cs, "neci", yn)],

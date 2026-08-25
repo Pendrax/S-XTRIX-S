@@ -438,6 +438,12 @@ async def capture_frames_clear():
     return {"ok": True}
 
 
+@api.get("/capture/si")
+async def capture_si():
+    """Observed SI parameters per ARFCN (neighbours, ciphering, CRO, barred…)."""
+    return {"arfcns": gsmtap_capture.si_snapshot()}
+
+
 @api.post("/capture/ingest")
 async def capture_ingest(body: dict = Body(default={})):
     """Turn the real GSMTAP frames (SI3) into observations/cells for a session."""

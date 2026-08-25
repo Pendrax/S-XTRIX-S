@@ -87,7 +87,8 @@ async def ingest_observation(session_id: str, o: dict, point: Optional[dict] = N
         doc = cell.model_dump()
         doc["point_stats"] = {}
         from gsm_decoder import real_broadcast as _rb
-        doc["broadcast"] = _rb(o.get("neighbors"), o.get("ciphering"), o.get("cro"))
+        doc["broadcast"] = _rb(o.get("neighbors"), o.get("ciphering"), o.get("cro"),
+                               si=o.get("si"))
         _update_estimate(doc, point, o["power_dbm"])
         await db.cells.insert_one(doc)
         await db.sessions.update_one({"id": session_id}, {"$inc": {"stats.cells": 1}})
@@ -117,6 +118,11 @@ async def ingest_observation(session_id: str, o: dict, point: Optional[dict] = N
                               {"from": existing["avg_power"], "to": o["power_dbm"]})
         if session_id not in existing.get("session_ids", []):
             updates["session_ids"] = existing.get("session_ids", []) + [session_id]
+        if any(o.get(k) for k in ("neighbors", "ciphering", "cro", "si")):
+            from gsm_decoder import real_broadcast as _rb2
+            updates["broadcast"] = _merge_broadcast(
+                existing.get("broadcast"),
+                _rb2(o.get("neighbors"), o.get("ciphering"), o.get("cro"), si=o.get("si")))
         doc = {**existing, **updates}
         doc.setdefault("point_stats", {})
         _update_estimate(doc, point, o["power_dbm"])
@@ -129,6 +135,24 @@ async def ingest_observation(session_id: str, o: dict, point: Optional[dict] = N
 
     await db.sessions.update_one({"id": session_id}, {"$inc": {"stats.observations": 1}})
     return obs
+
+
+def _merge_broadcast(old: Optional[dict], new: dict) -> dict:
+    """Keep previously observed SI values when the new frame did not carry them."""
+    if not old:
+        return new
+    out = dict(old)
+    for k, v in new.items():
+        if isinstance(v, dict):
+            merged = dict(out.get(k) or {})
+            merged.update({kk: vv for kk, vv in v.items()
+                           if vv is not None or kk not in merged})
+            out[k] = merged
+        elif isinstance(v, list):
+            out[k] = v or out.get(k) or []
+        elif v is not None:
+            out[k] = v
+    return out
 
 
 def _update_estimate(cell_doc: dict, point: Optional[dict], power_dbm: float):

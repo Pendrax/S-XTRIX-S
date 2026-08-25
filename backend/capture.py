@@ -46,6 +46,7 @@ class CaptureListener:
         self._cells = set()
         self._last_ing = {}
         self._last_error = None
+        self._si = {}
 
     # ---------- ingestion control ----------
     def set_ingest(self, session_id):
@@ -66,6 +67,72 @@ class CaptureListener:
         n = sum(1 for t in self._times if t >= cutoff)
         return round(n / window, 1)
 
+    # ---------- observed SI parameters, per ARFCN ----------
+    def _update_si(self, d: dict, l3: dict):
+        arfcn = d.get("arfcn")
+        if arfcn is None:
+            return
+        e = self._si.setdefault(arfcn, {"arfcn": arfcn, "frames": 0, "si_seen": []})
+        e["frames"] += 1
+        e["last_seen"] = time.time()
+        e["freq_mhz"] = d.get("freq_dl_mhz")
+        mt = l3.get("message_type_code")
+        name = l3.get("message_type")
+        if name and name not in e["si_seen"] and mt in (0x19, 0x1a, 0x1b, 0x1c, 0x02, 0x03):
+            e["si_seen"].append(name)
+
+        ncd = l3.get("neighbour_cell_description")
+        if ncd and ncd.get("arfcns"):
+            key = "neighbours_ter" if mt == 0x03 else "neighbours_main"
+            e[key] = ncd["arfcns"]
+            e["neighbour_format"] = ncd.get("format")
+            e["neighbours"] = sorted(set(e.get("neighbours_main", []) + e.get("neighbours_ter", [])))
+        for k in ("control_channel_description", "cell_options_bcch",
+                  "cell_selection_parameters", "rach_control_parameters", "gprs_indicator"):
+            v = l3.get(k)
+            if not v:
+                continue
+            merged = dict(e.get(k) or {})
+            merged.update({kk: vv for kk, vv in v.items()
+                           if vv is not None or kk not in merged})
+            e[k] = merged
+        if l3.get("cell_identity") is not None:
+            e["cid"] = l3["cell_identity"]
+        if (l3.get("lai") or {}).get("plmn"):
+            e["plmn"] = l3["lai"]["plmn"]
+        if l3.get("ciphering"):
+            e["ciphering"] = l3["ciphering"]
+
+    def si_snapshot(self) -> list:
+        out = []
+        for e in sorted(self._si.values(), key=lambda x: x["arfcn"]):
+            cs = e.get("cell_selection_parameters") or {}
+            rc = e.get("rach_control_parameters") or {}
+            ccd = e.get("control_channel_description") or {}
+            out.append({
+                "arfcn": e["arfcn"], "freq_mhz": e.get("freq_mhz"),
+                "plmn": e.get("plmn"), "cid": e.get("cid"),
+                "frames": e["frames"], "last_seen": e.get("last_seen"),
+                "si_seen": e.get("si_seen", []),
+                "neighbours": e.get("neighbours", []),
+                "neighbour_format": e.get("neighbour_format"),
+                "ciphering": e.get("ciphering"),
+                "cell_reselect_offset_db": cs.get("cell_reselect_offset_db"),
+                "rxlev_access_min_dbm": cs.get("rxlev_access_min_dbm"),
+                "cell_barred": rc.get("cell_barred"),
+                "t3212_s": ccd.get("t3212_s"),
+                "ccch_conf": ccd.get("ccch_conf_label"),
+                "gprs": (e.get("gprs_indicator") or {}).get("supported"),
+            })
+        return out
+
+    def _observed_si(self, arfcn) -> dict:
+        e = self._si.get(arfcn) or {}
+        return {k: e[k] for k in ("control_channel_description", "cell_options_bcch",
+                                  "cell_selection_parameters", "rach_control_parameters",
+                                  "gprs_indicator", "neighbour_format", "si_seen")
+                if e.get(k)}
+
     # ---------- UDP sink ----------
     def _ingest(self, data: bytes):
         self._total += 1
@@ -78,6 +145,8 @@ class CaptureListener:
         l3 = d.get("l3") or {}
         lai = l3.get("lai") or {}
         fn = d.get("frame_number")
+        self._update_si(d, l3)
+        ncd = l3.get("neighbour_cell_description") or {}
         self._frames.append({
             "seq": self._seq,
             "ts": time.time(),
@@ -90,6 +159,8 @@ class CaptureListener:
             "msg_type": l3.get("message_type"),
             "plmn": lai.get("plmn"),
             "cid": l3.get("cell_identity"),
+            "neighbours": len(ncd.get("arfcns") or []) or None,
+            "ciphering": l3.get("ciphering"),
             "payload_len": d.get("payload_len"),
             "payload_hex": (d.get("payload_hex") or "")[:48],
         })
@@ -108,14 +179,20 @@ class CaptureListener:
         try:
             from scan_engine import ingest_observation, latest_point
             point = await latest_point(sid)
+            arfcn = d["arfcn"]
+            si = self._si.get(arfcn) or {}
             o = {
-                "arfcn": d["arfcn"], "mcc": lai["mcc"], "mnc": lai["mnc"],
+                "arfcn": arfcn, "mcc": lai["mcc"], "mnc": lai["mnc"],
                 "lac": lai["lac"], "cell_id": l3["cell_identity"],
                 "power_dbm": float(d.get("signal_dbm") or 0),
                 "frequency_mhz": d.get("freq_dl_mhz") or 0.0,
                 "operator": operator_name(lai["mcc"], lai["mnc"]),
                 "band": d.get("band") or "",
-                "raw": f"GSMTAP {d.get('channel_type')} · {l3.get('message_type')} · ARFCN {d['arfcn']}",
+                "neighbors": si.get("neighbours") or [],
+                "ciphering": si.get("ciphering"),
+                "cro": (si.get("cell_selection_parameters") or {}).get("cell_reselect_offset_db"),
+                "si": self._observed_si(arfcn),
+                "raw": f"GSMTAP {d.get('channel_type')} · {l3.get('message_type')} · ARFCN {arfcn}",
             }
             await ingest_observation(sid, o, point)
             self._ingested += 1
@@ -157,6 +234,7 @@ class CaptureListener:
     def clear(self):
         self._frames.clear()
         self._times.clear()
+        self._si.clear()
         self._seq = 0
         self._total = 0
         self._ingested = 0

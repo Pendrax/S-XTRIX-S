@@ -4,6 +4,7 @@ import { api } from "@/lib/api";
 import { useSession } from "@/context/SessionContext";
 import { EmptyState } from "@/components/common";
 import { RadioDiagnostics } from "@/components/RadioDiagnostics";
+import { SiObserved } from "@/components/SiObserved";
 import { fmtBytes, copyToClipboard } from "@/lib/format";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -102,6 +103,7 @@ export default function Capture() {
       <ScrollArea className="flex-1">
         <div className="p-4 grid grid-cols-1 lg:grid-cols-2 gap-4 max-w-6xl">
           <RadioDiagnostics sessionId={id} />
+          <SiObserved />
 
           {/* Live GSMTAP frames captured from UDP 4729 */}
           <div className="lg:col-span-2 border border-border bg-surface rounded-sm flex flex-col" data-testid="live-frames-card">
@@ -165,7 +167,10 @@ export default function Capture() {
                     <span className="text-muted-foreground">{f.timeslot}</span>
                     <span className="text-foreground/80 truncate">{f.msg_type || "—"}</span>
                     <span className="text-muted-foreground truncate">
-                      {f.plmn ? `${f.plmn}${f.cid != null ? " / " + f.cid : ""}` : (f.signal_dbm != null ? `${f.signal_dbm} dBm` : "—")}
+                      {f.plmn ? `${f.plmn}${f.cid != null ? " / " + f.cid : ""}`
+                        : f.ciphering ? `A5 : ${f.ciphering}`
+                          : f.neighbours ? `BA ${f.neighbours} voisins`
+                            : (f.signal_dbm != null ? `${f.signal_dbm} dBm` : "—")}
                     </span>
                   </div>
                 ))}

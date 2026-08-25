@@ -57,6 +57,7 @@ docker compose up --build -d
 - 🔌 **API backend** : http://localhost:8001/api/
 - 📡 Branchez la clé RTL-SDR → le badge **RTL-SDR** passe au **vert 🟢** → **Nouvelle session** → **Démarrer** → scan réel 🎯
 - 🎧 **Capture continue (recommandé)** : page *Capture Wireshark* → carte **grgsm_livemon** → ARFCN + **Lancer**. L'**ingestion est activée automatiquement** : chaque trame **SI3** reçue (MCC/MNC/LAC/CID/ARFCN/niveau) devient une observation → la **Live Signal Console**, la **carte** et les **menaces** se remplissent en direct. Le compteur **« X trames/s »** confirme immédiatement que la clé capte.
+- 🛰️ **Voisins & chiffrement** : la carte *« Paramètres SI observés »* décode en direct les **SI1/SI2/SI2bis/SI2ter** (liste de voisins BA — bit map 0 et range 1024/512/256/128) et les **SI3/SI4** (CRO, T3212, cellule barrée, CCCH, GPRS). Le **chiffrement A5 n'est jamais diffusé sur le BCCH** : il n'apparaît que si une trame **Cipher Mode Command** est capturée sur un SDCCH (ex. `grgsm_decode -m SDCCH8 -c capture.cfile -t 1`), sinon il reste « non observé » (jamais inventé).
 - 📍 Pour voir les cellules sur la carte, une position est nécessaire : bouton **« Utiliser ma position GPS »** (bandeau de la carte des trames) ou ajout d'un point de mesure depuis *Map & Cells*.
 
 Commandes utiles :

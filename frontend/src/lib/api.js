@@ -76,6 +76,7 @@ export const api = {
   scanDiag: (id) => client.get(`/sessions/${id}/scan/diag`).then((r) => r.data),
   captureIngest: (session_id, enabled) =>
     client.post("/capture/ingest", { session_id, enabled }).then((r) => r.data),
+  captureSi: () => client.get("/capture/si").then((r) => r.data),
 
   captureFrames: (since = 0) => client.get("/capture/frames", { params: { since } }).then((r) => r.data),
   clearCaptureFrames: () => client.post("/capture/frames/clear").then((r) => r.data),
