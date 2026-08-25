@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+#
+# 🔄 Mise à jour de l'installation locale (Docker) — SDR Passive Recon.
+#
+# Le bundle React est COMPILÉ dans l'image Docker : sans reconstruction, l'UI
+# reste figée sur l'ancienne version même après avoir récupéré le nouveau code.
+# Ce script fait la mise à jour complète en préservant vos données (volume
+# MongoDB) et votre clé de chiffrement (.env).
+#
+# Usage :  chmod +x update.sh && ./update.sh
+#
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+cd "$ROOT"
+
+info() { echo -e "\033[1;36m➜ $*\033[0m"; }
+ok()   { echo -e "\033[1;32m✔ $*\033[0m"; }
+warn() { echo -e "\033[1;33m⚠ $*\033[0m"; }
+
+command -v docker >/dev/null 2>&1 || { echo "✘ Docker n'est pas installé."; exit 1; }
+docker compose version >/dev/null 2>&1 || { echo "✘ Le plugin 'docker compose' (v2) est requis."; exit 1; }
+
+# 1) Récupérer le nouveau code si c'est un dépôt git
+if [ -d .git ]; then
+  info "git pull…"
+  git pull --ff-only || warn "git pull a échoué (modifications locales ?) — le code n'a peut-être pas été mis à jour."
+else
+  warn "Ce dossier n'est pas un dépôt git : le code doit être remplacé à la main."
+  echo  "   → Recommandé : bouton « Save to Github » dans le chat, puis :"
+  echo  "       git clone <votre-repo> sdr-passive-recon"
+  echo  "   → Sinon : décompressez la nouvelle archive DANS CE MÊME DOSSIER"
+  echo  "     (garder le même nom de dossier conserve la base MongoDB), en"
+  echo  "     conservant le fichier .env, puis relancez ./update.sh"
+  echo
+fi
+
+# 2) Version présente dans le code source (référence)
+SRC_VER="$(grep -oP 'APP_VERSION\s*=\s*"\K[^"]+' backend/version.py 2>/dev/null || echo '?')"
+info "Version du code source : ${SRC_VER}"
+
+# 3) Reconstruction complète (sans cache) puis redémarrage
+info "Reconstruction des images (sans cache) — peut prendre 10-20 min si gr-gsm est recompilé…"
+docker compose build --no-cache frontend backend
+info "Redémarrage de la stack…"
+docker compose up -d
+
+# 4) Vérification : la version servie par l'API doit correspondre au code source
+info "Vérification de la version servie par l'API…"
+for _ in $(seq 1 30); do
+  API_VER="$(curl -fsS http://localhost:8001/api/version 2>/dev/null | grep -oP '"version"\s*:\s*"\K[^"]+' || true)"
+  [ -n "${API_VER:-}" ] && break
+  sleep 2
+done
+
+echo
+if [ "${API_VER:-}" = "$SRC_VER" ]; then
+  ok "À jour : API v${API_VER} = code source v${SRC_VER}"
+else
+  warn "API v${API_VER:-injoignable} ≠ code source v${SRC_VER} — consultez : docker compose logs -f backend"
+fi
+echo -e "\033[1;36m  Frontend :\033[0m http://localhost:3000   (faites Ctrl+Shift+R pour vider le cache du navigateur)"
+echo -e "\033[1;36m  Version  :\033[0m badge en haut à droite de l'interface"

@@ -23,6 +23,7 @@ from pcap import write_pcap, GSMTAP_PORT
 from gsm_decoder import decode_gsmtap, transcribe_cell, transcript_line, cell_transcript_text
 from livemon import livemon, livemon_binary
 from sdcch import sdcch
+from version import APP_VERSION, BUILD_DATE, FEATURES
 from capture import capture as gsmtap_capture
 from gsm_decoder import arfcn_band, arfcn_freq_dl
 import integrity as crypto
@@ -41,6 +42,11 @@ api = APIRouter(prefix="/api")
 @api.get("/")
 async def root():
     return {"message": "SDR Passive Recon API", "status": "ok"}
+
+
+@api.get("/version")
+async def version():
+    return {"version": APP_VERSION, "build_date": BUILD_DATE, "features": FEATURES}
 
 
 @api.get("/hardware")

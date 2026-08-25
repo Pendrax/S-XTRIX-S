@@ -8,6 +8,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Button } from "@/components/ui/button";
 import { Play, Stop, Usb, GpsFix, Bell, BellSlash, Lightning } from "@phosphor-icons/react";
 import { isMuted, setMuted } from "@/lib/alerts";
+import { APP_VERSION, BUILD_DATE } from "@/lib/version";
 import { toast } from "sonner";
 
 export function TopBar({ title }) {
@@ -83,8 +84,27 @@ export function TopBar({ title }) {
         )}
         <XtrixDialog />
         <NewSessionDialog />
+        <VersionBadge />
       </div>
     </div>
+  );
+}
+
+function VersionBadge() {
+  const { data } = useQuery({ queryKey: ["version"], queryFn: api.version, refetchInterval: 60000 });
+  const back = data?.version;
+  const stale = back && back !== APP_VERSION;
+  return (
+    <span data-testid="version-badge"
+      title={stale
+        ? `Interface v${APP_VERSION} / backend v${back} — une image Docker n'a pas été reconstruite :\n`
+          + "docker compose build --no-cache frontend backend && docker compose up -d"
+        : `Version ${APP_VERSION} (${BUILD_DATE})`}
+      className={`text-[10px] mono px-1.5 py-1 rounded-sm border ${stale
+        ? "border-signal-alert/50 bg-signal-alert/10 text-signal-alert"
+        : "border-border bg-surface-elevated text-muted-foreground"}`}>
+      {stale ? `MAJ requise · UI ${APP_VERSION} ≠ API ${back}` : `v${APP_VERSION}`}
+    </span>
   );
 }
 

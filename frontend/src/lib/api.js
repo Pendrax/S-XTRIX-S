@@ -6,6 +6,7 @@ export const API = `${BACKEND_URL}/api`;
 const client = axios.create({ baseURL: API });
 
 export const api = {
+  version: () => client.get("/version").then((r) => r.data),
   hardware: () => client.get("/hardware").then((r) => r.data),
 
   listSessions: () => client.get("/sessions").then((r) => r.data),
