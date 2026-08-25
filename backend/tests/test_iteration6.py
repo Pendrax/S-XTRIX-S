@@ -15,9 +15,15 @@ if not BASE_URL:
 
 API = f"{BASE_URL}/api"
 
-XTRIX_URL = "https://mobile-security-scan-5.preview.emergentagent.com"
-XTRIX_EMAIL = "probe_1787597058@example.com"
-XTRIX_PASSWORD = "ProbePass1234"
+XTRIX_URL = os.environ.get("XTRIX_TEST_URL", "")
+XTRIX_EMAIL = os.environ.get("XTRIX_TEST_EMAIL", "")
+XTRIX_PASSWORD = os.environ.get("XTRIX_TEST_PASSWORD", "")
+
+# Tests hitting the real S XTRIX service are skipped unless test credentials
+# are supplied via env vars (no secrets committed to the repo).
+requires_xtrix_creds = pytest.mark.skipif(
+    not (XTRIX_URL and XTRIX_EMAIL and XTRIX_PASSWORD),
+    reason="S XTRIX test credentials not set (XTRIX_TEST_URL / XTRIX_TEST_EMAIL / XTRIX_TEST_PASSWORD)")
 
 
 @pytest.fixture(scope="module")
@@ -64,12 +70,14 @@ def test_xtrix_status(client):
     assert "configured" in d and "connected" in d
 
 
+@requires_xtrix_creds
 def test_xtrix_config_incomplete_body(client):
     r = client.post(f"{API}/xtrix/config", json={
         "base_url": XTRIX_URL, "email": XTRIX_EMAIL})
     assert r.status_code == 400, r.text
 
 
+@requires_xtrix_creds
 def test_xtrix_config_connects(client):
     r = client.post(f"{API}/xtrix/config", json={
         "base_url": XTRIX_URL,
@@ -85,6 +93,7 @@ def test_xtrix_config_connects(client):
 
 
 # --------- Sync (after XTRIX connected) ---------
+@requires_xtrix_creds
 def test_xtrix_sync_session(client, session_id):
     # ensure connected
     st = client.get(f"{API}/xtrix/status").json()
