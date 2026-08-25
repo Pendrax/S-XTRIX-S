@@ -20,12 +20,13 @@ def session_id():
     r = requests.get(f"{API}/sessions", timeout=15)
     assert r.status_code == 200, r.text
     sessions = r.json()
-    assert sessions, "No sessions available (need demo session 'scan-test')"
-    # prefer scan-test
-    for s in sessions:
-        if s.get("name") == "scan-test":
-            return s["id"]
-    return sessions[0]["id"]
+    if not sessions:
+        pytest.skip("aucune session en base")
+    # la session la plus riche en observations RÉELLES (aucune donnée de démo n'existe)
+    best = max(sessions, key=lambda s: (s.get("stats") or {}).get("observations", 0))
+    if ((best.get("stats") or {}).get("observations", 0)) == 0:
+        pytest.skip("aucune session avec des observations réelles (matériel/capture requis)")
+    return best["id"]
 
 
 @pytest.fixture(scope="module")

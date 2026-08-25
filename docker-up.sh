@@ -15,9 +15,17 @@ info() { echo -e "\033[1;36m➜ $*\033[0m"; }
 ok()   { echo -e "\033[1;32m✔ $*\033[0m"; }
 warn() { echo -e "\033[1;33m⚠ $*\033[0m"; }
 
-# 1) Docker présent ?
+# 1) Docker + Compose (v2 de préférence, v1 accepté)
 command -v docker >/dev/null 2>&1 || { echo "✘ Docker n'est pas installé. https://docs.docker.com/engine/install/"; exit 1; }
-docker compose version >/dev/null 2>&1 || { echo "✘ Le plugin 'docker compose' est requis (Docker Compose v2)."; exit 1; }
+if docker compose version >/dev/null 2>&1; then
+  DC="docker compose"
+elif command -v docker-compose >/dev/null 2>&1; then
+  DC="docker-compose"
+  warn "docker-compose v1 détecté (fin de support). Recommandé : sudo apt install docker-compose-v2"
+else
+  echo "✘ Docker Compose est requis : sudo apt install docker-compose-v2"; exit 1
+fi
+info "Compose utilisé : $DC"
 
 # 2) Clé de chiffrement Fernet (générée une seule fois, stockée dans .env)
 if [ ! -f .env ]; then
@@ -37,13 +45,13 @@ fi
 
 # 4) Build + démarrage
 info "Build & démarrage de la stack (la compilation de gr-gsm au 1er run peut prendre 10-20 min)…"
-docker compose up --build -d
+$DC up --build -d
 
 echo
 ok "Stack lancée 🎉"
 echo -e "\033[1;36m  Frontend :\033[0m http://localhost:3000"
 echo -e "\033[1;36m  Backend  :\033[0m http://localhost:8001/api/"
-echo -e "\033[1;36m  Logs     :\033[0m docker compose logs -f"
-echo -e "\033[1;36m  Arrêter  :\033[0m docker compose down"
+echo -e "\033[1;36m  Logs     :\033[0m $DC logs -f"
+echo -e "\033[1;36m  Arrêter  :\033[0m $DC down"
 echo
 echo "👉 Branchez la clé RTL-SDR : le badge RTL-SDR passe au vert 🟢 dans l'UI."

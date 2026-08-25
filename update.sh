@@ -19,7 +19,14 @@ ok()   { echo -e "\033[1;32m✔ $*\033[0m"; }
 warn() { echo -e "\033[1;33m⚠ $*\033[0m"; }
 
 command -v docker >/dev/null 2>&1 || { echo "✘ Docker n'est pas installé."; exit 1; }
-docker compose version >/dev/null 2>&1 || { echo "✘ Le plugin 'docker compose' (v2) est requis."; exit 1; }
+if docker compose version >/dev/null 2>&1; then
+  DC="docker compose"
+elif command -v docker-compose >/dev/null 2>&1; then
+  DC="docker-compose"
+  warn "docker-compose v1 détecté (fin de support). Recommandé : sudo apt install docker-compose-v2"
+else
+  echo "✘ Docker Compose est requis : sudo apt install docker-compose-v2"; exit 1
+fi
 
 # 1) Récupérer le nouveau code si c'est un dépôt git
 if [ -d .git ]; then
@@ -41,9 +48,9 @@ info "Version du code source : ${SRC_VER}"
 
 # 3) Reconstruction complète (sans cache) puis redémarrage
 info "Reconstruction des images (sans cache) — peut prendre 10-20 min si gr-gsm est recompilé…"
-docker compose build --no-cache frontend backend
+$DC build --no-cache frontend backend
 info "Redémarrage de la stack…"
-docker compose up -d
+$DC up -d
 
 # 4) Vérification : la version servie par l'API doit correspondre au code source
 info "Vérification de la version servie par l'API…"
@@ -57,7 +64,7 @@ echo
 if [ "${API_VER:-}" = "$SRC_VER" ]; then
   ok "À jour : API v${API_VER} = code source v${SRC_VER}"
 else
-  warn "API v${API_VER:-injoignable} ≠ code source v${SRC_VER} — consultez : docker compose logs -f backend"
+  warn "API v${API_VER:-injoignable} ≠ code source v${SRC_VER} — consultez : $DC logs -f backend"
 fi
 echo -e "\033[1;36m  Frontend :\033[0m http://localhost:3000   (faites Ctrl+Shift+R pour vider le cache du navigateur)"
 echo -e "\033[1;36m  Version  :\033[0m badge en haut à droite de l'interface"

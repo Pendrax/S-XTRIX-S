@@ -99,10 +99,11 @@ docker compose up --build -d      # reconstruire après modification du code
 | ⛔ `usb_claim_interface error -6` / clé occupée | Un autre processus tient la clé (`grgsm_livemon` déjà lancé, scan en cours, ou un `rtl_*` côté hôte). Arrêtez-le puis relancez. |
 | 🔁 `Address already in use` au lancement de `grgsm_livemon` / `grgsm_decode` en **ligne de commande** | Normal : ces apps gr-gsm ouvrent aussi un **serveur UDP sur 4729** (sans `SO_REUSEADDR`) alors que le backend y écoute pour décoder les trames. L'application lance automatiquement une **copie corrigée** du script (port du `UDP_SERVER` déplacé) — utilisez les boutons de l'UI. Pour un lancement manuel : `docker compose stop backend` d'abord, ou éditez le port du bloc `UDP_SERVER` dans le script. |
 | 🧱 `ModuleNotFoundError: grgsm` dans le diagnostic | Les bindings python de gr-gsm ne sont pas dans le `sys.path` : reconstruisez avec `docker compose build --no-cache backend` (le Dockerfile ajoute désormais le bon chemin automatiquement). |
-| 🧮 `shmget`/`Cannot allocate memory` au scan | Mémoire partagée insuffisante pour GNU Radio : `shm_size: "2gb"` + `ipc: host` sont déjà dans `docker-compose.yml` — recréez le conteneur (`docker compose up -d --force-recreate backend`). |
+| 🧩 `docker compose: command not found` | Installez Docker Compose v2 : `sudo apt install docker-compose-v2` (ou https://docs.docker.com/compose/install/). Les scripts acceptent aussi l'ancien `docker-compose` v1. |
+| ⛔ `ERROR: Invalid interpolation format ... "${XTRIX_SECRET_KEY:-}"` | Vous utilisez **docker-compose v1** avec une ancienne version du fichier. Récupérez le code à jour (`./update.sh`) : `docker-compose.yml` est désormais compatible v1 (clé `version` + interpolation simple). Sinon, passez à Compose v2 : `sudo apt install docker-compose-v2` puis `docker compose up -d`. |
+| 🧮 `shmget` / `Cannot allocate memory` au scan | Mémoire partagée insuffisante pour GNU Radio : `shm_size: "2gb"` est déjà dans `docker-compose.yml`. Si l'erreur persiste, ajoutez `ipc: "host"` au service `backend` (Compose v2 uniquement) et/ou sur l'hôte : `sudo sysctl kernel.shmmni=32000`. |
 | 🐢 Build très long / échoue sur gr-gsm | Le build compile GNU Radio + gr-gsm (long). En cas d'échec réseau, relancez `docker compose build backend`. |
 | 🍃 Backend ne se connecte pas à Mongo | Attendez quelques secondes que `mongo` démarre, ou `docker compose restart backend`. |
-| 🧩 `docker compose: command not found` | Installez Docker Compose v2 (plugin) : https://docs.docker.com/compose/install/ |
 | 🌐 UI ok mais aucun appel API | Le frontend appelle `http://localhost:8001` (figé au build). Ne changez pas les ports publiés, ou reconstruisez le frontend avec le bon `REACT_APP_BACKEND_URL`. |
 
 ---

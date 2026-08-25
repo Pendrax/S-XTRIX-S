@@ -1,0 +1,47 @@
+{
+  "summary": "Iteration 13 — validated docker-compose v1/v2 compatibility fix (static) and full non-regression of backend + frontend. YAML parses cleanly, version: 3.8 present, no ${VAR:-} interpolation, no ipc key, shm_size/privileged/USB volume preserved, XTRIX_SECRET_KEY still exposed. docker-up.sh and update.sh pass bash -n and use $DC everywhere (docker compose / docker-compose only inside detection blocks). Backend pytest: 56 passed / 8 skipped / 3 pre-existing failures (all rely on inexistent session 'scan-test', same as iter11). All 4 custom scripts under /app/tests/ (gsmtap_ingest, si_neighbours_cipher, sdcch_a5_alert, review_fixes) executed successfully end-to-end (real GSMTAP UDP injection on 127.0.0.1:4729 → ingestion, SI decode, A5/0 alert, no-fabrication rules) and each purges its test session. Frontend: 9 routes load with 0 console errors, VersionBadge shows v1.6.0, Capture page renders in the requested order (Diagnostic radio Y=151 → SI observés 237 → SDCCH 371 → Trames GSMTAP), 'Lancer le diagnostic' returns 5 checks with expected failures (rtl_test/lsusb/grgsm) and 'Copier le rapport' becomes visible. DB left clean: only the pre-existing S XTRIX session remains.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "backend/tests/test_gsm_decoder.py::test_stream", "issue": "Pre-existing: expects a session 'scan-test' that does not exist; returns empty transcript. Not a regression."},
+      {"endpoint": "backend/tests/test_new_modules.py::test_spectrum_shape & test_integrity_and_verify", "issue": "Pre-existing: also hardcoded to 'scan-test' session; already flagged in iteration_11."}
+    ]
+  },
+  "frontend_issues": {"ui_bugs": [], "integration_issues": [], "design_issues": []},
+  "docker_static_validation": {
+    "yaml_parse": "OK",
+    "version_key": "3.8",
+    "default_interpolation_present": false,
+    "ipc_key_present": false,
+    "shm_size": "2gb",
+    "privileged": true,
+    "usb_volume": "/dev/bus/usb:/dev/bus/usb",
+    "xtrix_secret_key_env": "${XTRIX_SECRET_KEY}",
+    "docker_up_sh_bash_n": "OK",
+    "update_sh_bash_n": "OK",
+    "dc_variable_usage": "docker compose / docker-compose literals appear only inside the detection block; all execution lines use $DC"
+  },
+  "test_report_links": [
+    "/app/test_reports/pytest/iter13.xml",
+    "/app/backend/tests/",
+    "/app/tests/test_gsmtap_ingest.py",
+    "/app/tests/test_si_neighbours_cipher.py",
+    "/app/tests/test_sdcch_a5_alert.py",
+    "/app/tests/test_review_fixes.py"
+  ],
+  "action_items": [
+    "Optional cleanup: update backend/tests/test_gsm_decoder.py and test_new_modules.py so they fall back to the first available session (as test_anfr_removal.py does) instead of hardcoding 'scan-test' — currently produces 3 misleading failures."
+  ],
+  "critical_code_review_comments": [
+    "docker-compose v1 fallback is functional but v1 is EoL upstream; consider printing a stronger warning in docker-up.sh recommending docker-compose-v2 (already partially done).",
+    "server.py still >700 lines (noted in iter12); a modular split remains recommended.",
+    "backend/tests still relies on a 'scan-test' fixture that isn't seeded in this environment — three tests fail every iteration for the same reason (should be fixed once)."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "95% (56/59 excluding pre-existing scan-test failures = 100%)", "frontend": "100%"},
+  "test_credentials": "N/A (no auth)",
+  "seed_data_creation": "None (custom scripts create and DELETE their own transient sessions; DB left with only the pre-existing 'S XTRIX — Temps réel' session).",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "docker-compose static fix confirmed. Real ingestion+decode still validated via /app/tests/*.py using API env var (e.g. API=$REACT_APP_BACKEND_URL python tests/test_gsmtap_ingest.py). Three pytest failures in backend/tests are legacy — 'scan-test' session never existed in this environment; unblock by adding a fallback to the first session id. No new bugs introduced by the docker-compose / $DC changes."
+}

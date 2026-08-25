@@ -1,7 +1,13 @@
 # SDR Passive Recon — stack Docker locale prête à l'emploi.
-#   Démarrage :  ./docker-up.sh      (ou : docker compose up --build -d)
+#   Démarrage :  ./docker-up.sh   (ou : docker compose up --build -d)
+#   Mise à jour : ./update.sh     (rebuild sans cache + contrôle de version)
 #   Le backend accède à la clé RTL-SDR via le bus USB de l'hôte (privileged).
 #   ⚠️ Le blacklist du pilote DVB doit être fait sur l'HÔTE (voir DOCKER.md).
+#
+# Compatible Docker Compose v2 (`docker compose`) ET v1 (`docker-compose`) :
+# la clé `version` et l'interpolation simple `${VAR}` sont nécessaires à v1.
+
+version: "3.8"
 
 services:
   mongo:
@@ -21,7 +27,8 @@ services:
       CORS_ORIGINS: "*"
       # Optionnel : chiffrement au repos des identifiants S XTRIX (clé Fernet).
       # Généré automatiquement par ./docker-up.sh dans le fichier .env.
-      XTRIX_SECRET_KEY: "${XTRIX_SECRET_KEY:-}"
+      # Interpolation simple (sans `:-`) pour rester compatible docker-compose v1.
+      XTRIX_SECRET_KEY: "${XTRIX_SECRET_KEY}"
     ports:
       - "8001:8001"
     # Accès à la clé RTL-SDR branchée en USB sur l'hôte
@@ -29,7 +36,6 @@ services:
     # GNU Radio alloue ses buffers circulaires en mémoire partagée : les 64 Mo
     # par défaut de Docker font échouer grgsm_scanner (10 canaux en parallèle).
     shm_size: "2gb"
-    ipc: "host"
     volumes:
       - /dev/bus/usb:/dev/bus/usb
 
