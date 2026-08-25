@@ -4,7 +4,7 @@ Bump APP_VERSION whenever a user-visible feature lands, and keep
 frontend/src/lib/version.js in sync: the UI compares both and warns when a
 Docker image was not rebuilt (the React bundle is baked at image build time).
 """
-APP_VERSION = "1.7.2"
+APP_VERSION = "1.8.0"
 BUILD_DATE = "2026-06-26"
 
 FEATURES = [
@@ -20,4 +20,6 @@ FEATURES = [
     "saisie manuelle de la fréquence (MHz) et balayage par plage",
     "module grgsm_decode complet (BCCH/SDCCH/TCH, A5+Kc, voix)",
     "enregistrement d'une capture IQ (.cfile) depuis la clé RTL-SDR pour le décodeur",
+    "indicateur de qualité de capture (RMS/écrêtage/DC)",
+    "historique du chiffrement par cellule (frise + détection de bascule A5/0)",
 ]

@@ -9,12 +9,15 @@ mode / timeslot / Kc afterwards.
 Everything is a real recording of real samples — nothing simulated.
 """
 import asyncio
+import math
 import os
 import re
 import shutil
 import time
 from collections import deque
 from pathlib import Path
+
+import numpy as np
 
 from grgsm_decode import CAPTURE_DIR, safe_name
 from gsm_decoder import arfcn_band, arfcn_freq_dl, arfcn_from_freq_dl
@@ -24,6 +27,64 @@ from sdcch import convert_iq_u8_to_cfile
 TMP_DIR = Path("/tmp/sdr_iq_capture")
 _STRIP_EXT = re.compile(
     r"\.(cfile|cf32|c64|complex|bin|iq|raw|u8|dat|bursts|burst)$", re.IGNORECASE)
+
+
+def iq_quality(path: str, chunk: int = 1 << 22) -> dict:
+    """Signal-quality metrics from a uint8 I/Q file (rtl_sdr) — real samples only.
+
+    Returns the RMS level (0-1 and dBFS), peak magnitude, clipping ratio (bytes at
+    the ADC rails), DC offset and a plain-language verdict so the user knows if the
+    capture is usable before decoding.
+    """
+    sum_i = sum_q = sumsq = 0.0
+    clip = 0
+    n_pairs = 0
+    peak = 0.0
+    total_bytes = 0
+    with open(path, "rb") as f:
+        while True:
+            raw = f.read(chunk)
+            if not raw:
+                break
+            if len(raw) % 2:
+                raw = raw[:-1]
+            a = np.frombuffer(raw, dtype=np.uint8)
+            total_bytes += a.size
+            clip += int(np.count_nonzero((a <= 1) | (a >= 254)))
+            v = (a.astype(np.float32) - 127.5) / 127.5
+            si, sq = v[0::2], v[1::2]
+            sum_i += float(si.sum())
+            sum_q += float(sq.sum())
+            sumsq += float(np.dot(v, v))
+            mag = np.sqrt(si * si + sq * sq)
+            if mag.size:
+                peak = max(peak, float(mag.max()))
+            n_pairs += si.size
+    if n_pairs == 0:
+        return {"level": "empty", "verdict": "Fichier vide", "rms": 0.0,
+                "rms_dbfs": -120.0, "peak": 0.0, "clip_ratio": 0.0,
+                "dc_i": 0.0, "dc_q": 0.0, "samples": 0}
+    rms = math.sqrt(sumsq / (n_pairs * 2))
+    rms_dbfs = 20 * math.log10(rms) if rms > 0 else -120.0
+    clip_ratio = clip / max(1, total_bytes)
+    dc_i, dc_q = sum_i / n_pairs, sum_q / n_pairs
+    dc = math.hypot(dc_i, dc_q)
+
+    if clip_ratio > 0.01:
+        level = "clip"
+        verdict = f"Écrêtage détecté ({clip_ratio * 100:.2f} %) — réduisez le gain"
+    elif rms < 0.03:
+        level = "weak"
+        verdict = "Signal faible — augmentez le gain ou rapprochez-vous de la BTS"
+    else:
+        level = "good"
+        verdict = "Niveau correct — capture exploitable"
+    if level == "good" and dc > 0.1:
+        verdict += f" · offset DC élevé ({dc:.2f})"
+    return {"level": level, "verdict": verdict, "rms": round(rms, 4),
+            "rms_dbfs": round(rms_dbfs, 1), "peak": round(peak, 3),
+            "clip_ratio": round(clip_ratio, 5), "dc_i": round(dc_i, 3),
+            "dc_q": round(dc_q, 3), "samples": n_pairs}
 
 
 class IqCaptureManager:
@@ -38,7 +99,7 @@ class IqCaptureManager:
         return {"phase": "idle", "arfcn": None, "freq_mhz": None, "band": None,
                 "seconds": None, "samp_rate": None, "gain": None,
                 "filename": None, "size": 0, "progress": None, "error": None,
-                "started_at": None}
+                "quality": None, "started_at": None}
 
     def status(self) -> dict:
         running = self._task is not None and not self._task.done()
@@ -160,7 +221,15 @@ class IqCaptureManager:
                                    "— clé occupée ou absente ?")
             self._say(f"IQ enregistré : {size / 1e6:.1f} Mo")
 
-            # 2) uint8 IQ → cfile complex64, kept in captures/
+            # 2) quality check on the real samples (before conversion)
+            self._state["phase"] = "analyzing"
+            self._say("analyse de la qualité du signal…")
+            q = await asyncio.to_thread(iq_quality, str(raw))
+            self._state["quality"] = q
+            self._say(f"qualité : {q['verdict']} · RMS {q['rms_dbfs']} dBFS · "
+                      f"écrêtage {q['clip_ratio'] * 100:.2f} %")
+
+            # 3) uint8 IQ → cfile complex64, kept in captures/
             self._state["phase"] = "converting"
             n = await asyncio.to_thread(convert_iq_u8_to_cfile, str(raw), str(dst))
             self._state["size"] = dst.stat().st_size if dst.exists() else 0

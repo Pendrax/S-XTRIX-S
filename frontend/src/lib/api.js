@@ -97,6 +97,8 @@ export const api = {
   captureStart: (payload) => client.post("/decode/capture/start", payload).then((r) => r.data),
   captureStop: () => client.post("/decode/capture/stop").then((r) => r.data),
   captureStatus: () => client.get("/decode/capture/status").then((r) => r.data),
+  cipherTimeline: (sessionId) => client.get("/cipher/timeline", { params: sessionId ? { session_id: sessionId } : {} }).then((r) => r.data),
+  cipherClear: (sessionId) => client.delete("/cipher/timeline", { params: sessionId ? { session_id: sessionId } : {} }).then((r) => r.data),
 
   captureFrames: (since = 0) => client.get("/capture/frames", { params: { since } }).then((r) => r.data),
   clearCaptureFrames: () => client.post("/capture/frames/clear").then((r) => r.data),

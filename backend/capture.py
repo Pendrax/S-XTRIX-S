@@ -117,9 +117,29 @@ class CaptureListener:
         if l3.get("ciphering"):
             self._cipher_frames += 1
             if e.get("ciphering") != l3["ciphering"]:
+                prev = e.get("ciphering")
                 e["ciphering"] = l3["ciphering"]
+                self._spawn(self._store_cipher(e, prev))
                 if l3["ciphering"] == "A5/0":
                     self._raise_a5_alert(e)
+
+    async def _store_cipher(self, e: dict, prev):
+        """Log a cipher change for the per-cell timeline (downgrade tracking)."""
+        try:
+            import cipher_history
+            from enrichment import operator_name
+            from scan_engine import cell_key
+            ck = ""
+            if all(e.get(k) is not None for k in ("mcc", "mnc", "lac", "cid")):
+                ck = cell_key(e["mcc"], e["mnc"], e["lac"], e["cid"])
+            operator = (operator_name(e["mcc"], e["mnc"])
+                        if e.get("mcc") is not None and e.get("mnc") is not None else None)
+            await cipher_history.record(self._ingest_session, ck, e["arfcn"],
+                                        e.get("plmn"), e.get("cid"), e["ciphering"],
+                                        prev=prev, freq_mhz=e.get("freq_mhz"),
+                                        operator=operator)
+        except Exception as ex:
+            self._last_error = str(ex)
 
     def _raise_a5_alert(self, e: dict):
         """Trafic en clair (A5/0) réellement observé sur cet ARFCN."""

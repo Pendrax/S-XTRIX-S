@@ -75,6 +75,15 @@ export function reliabilityLabel(r) {
 }
 export const SEVERITY_COLOR = { critical: "#EF4444", warning: "#F59E0B", info: "#71717A" };
 
+export function cipherColor(c) {
+  if (!c) return "#71717A";
+  if (c === "A5/0") return "#EF4444";      // no encryption — worst
+  if (c === "A5/1") return "#F59E0B";      // weak
+  if (c === "A5/2") return "#F97316";      // export-weakened
+  if (c === "A5/3") return "#10B981";      // strong
+  return "#84CC16";                        // A5/4+ (rare)
+}
+
 export function fmtTime(iso) {
   if (!iso) return "--:--:--";
   try {

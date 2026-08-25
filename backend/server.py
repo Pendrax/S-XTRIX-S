@@ -687,6 +687,19 @@ async def decode_capture_status():
     return iq_capture.status()
 
 
+# ---------------- Cipher history (per-cell A5 timeline / downgrade tracking) ----
+@api.get("/cipher/timeline")
+async def cipher_timeline(session_id: str = None):
+    import cipher_history
+    return await cipher_history.timeline(session_id)
+
+
+@api.delete("/cipher/timeline")
+async def cipher_timeline_clear(session_id: str = None):
+    import cipher_history
+    return await cipher_history.clear(session_id)
+
+
 @api.post("/capture/ingest")
 async def capture_ingest(body: dict = Body(default={})):
     """Turn the real GSMTAP frames (SI3) into observations/cells for a session."""

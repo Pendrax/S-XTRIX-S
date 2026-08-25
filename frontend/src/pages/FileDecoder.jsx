@@ -163,6 +163,27 @@ function CfileCapture({ onDone }) {
               <div className="h-full bg-signal-active transition-all" style={{ width: `${Math.round(st.progress * 100)}%` }} />
             </div>
           )}
+          {st.quality && (
+            <div data-testid="capture-quality"
+              className={`rounded-sm border px-2 py-1.5 space-y-1 ${st.quality.level === "good"
+                ? "border-signal-trusted/40 bg-signal-trusted/5"
+                : st.quality.level === "weak" ? "border-signal-warning/40 bg-signal-warning/5"
+                  : "border-signal-alert/40 bg-signal-alert/5"}`}>
+              <div className="flex items-center gap-1.5">
+                <span className={`text-[9px] uppercase tracking-wider ${st.quality.level === "good"
+                  ? "text-signal-trusted" : st.quality.level === "weak" ? "text-signal-warning" : "text-signal-alert"}`}>
+                  Qualité
+                </span>
+                <span className="text-[10px]">{st.quality.verdict}</span>
+              </div>
+              <div className="mono text-[9px] text-muted-foreground flex gap-3 flex-wrap">
+                <span>RMS {st.quality.rms_dbfs} dBFS</span>
+                <span>crête {st.quality.peak}</span>
+                <span className={st.quality.clip_ratio > 0.01 ? "text-signal-alert" : ""}>écrêtage {(st.quality.clip_ratio * 100).toFixed(2)} %</span>
+                <span>DC {st.quality.dc_i}/{st.quality.dc_q}</span>
+              </div>
+            </div>
+          )}
           {st.error && <div className="text-[10px] text-signal-alert" data-testid="capture-error">{st.error}</div>}
           <pre className="mono text-[9px] leading-snug text-muted-foreground whitespace-pre-wrap break-all max-h-24 overflow-auto">
             {(st.log || []).slice(-6).join("\n")}

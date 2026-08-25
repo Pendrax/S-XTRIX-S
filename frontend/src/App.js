@@ -17,8 +17,9 @@ import Threats from "@/pages/Threats";
 import Correlations from "@/pages/Correlations";
 import TimeReplay from "@/pages/TimeReplay";
 import Community from "@/pages/Community";
+import CipherHistory from "@/pages/CipherHistory";
 
-const TITLES = { "/live": "Live Scan", "/spectrum": "Spectre / Fréquences", "/map": "Map & Cells", "/threats": "Détecteur Rogue BTS", "/correlations": "Corrélations / Menaces persistantes", "/timeline": "Rejeu temporel", "/community": "Base communautaire", "/decode": "Décodage GSM", "/decoder": "Décodeur de fichiers (grgsm_decode)", "/capture": "Capture Wireshark", "/integrity": "Crypto & Intégrité", "/replay": "Session Replay" };
+const TITLES = { "/live": "Live Scan", "/spectrum": "Spectre / Fréquences", "/map": "Map & Cells", "/threats": "Détecteur Rogue BTS", "/correlations": "Corrélations / Menaces persistantes", "/timeline": "Rejeu temporel", "/community": "Base communautaire", "/cipher": "Historique du chiffrement", "/decode": "Décodage GSM", "/decoder": "Décodeur de fichiers (grgsm_decode)", "/capture": "Capture Wireshark", "/integrity": "Crypto & Intégrité", "/replay": "Session Replay" };
 
 function Shell({ title, children }) {
   return (
@@ -47,6 +48,7 @@ function App() {
             <Route path="/correlations" element={<Shell title={TITLES["/correlations"]}><Correlations /></Shell>} />
             <Route path="/timeline" element={<Shell title={TITLES["/timeline"]}><TimeReplay /></Shell>} />
             <Route path="/community" element={<Shell title={TITLES["/community"]}><Community /></Shell>} />
+            <Route path="/cipher" element={<Shell title={TITLES["/cipher"]}><CipherHistory /></Shell>} />
             <Route path="/decode" element={<Shell title={TITLES["/decode"]}><Decoder /></Shell>} />
             <Route path="/decoder" element={<Shell title={TITLES["/decoder"]}><FileDecoder /></Shell>} />
             <Route path="/capture" element={<Shell title={TITLES["/capture"]}><Capture /></Shell>} />

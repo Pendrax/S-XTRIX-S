@@ -1,6 +1,6 @@
 import React from "react";
 import { NavLink } from "react-router-dom";
-import { Waveform, MapTrifold, ClockCounterClockwise, Broadcast, Binary, ShareNetwork, WaveTriangle, Fingerprint, WarningOctagon, Path, FilmSlate, Globe, FileAudio } from "@phosphor-icons/react";
+import { Waveform, MapTrifold, ClockCounterClockwise, Broadcast, Binary, ShareNetwork, WaveTriangle, Fingerprint, WarningOctagon, Path, FilmSlate, Globe, FileAudio, LockKeyOpen } from "@phosphor-icons/react";
 
 const NAV = [
   { to: "/live", label: "Live Scan", icon: Waveform, testid: "nav-live" },
@@ -10,6 +10,7 @@ const NAV = [
   { to: "/correlations", label: "Corrélations / Menaces persistantes", icon: Path, testid: "nav-correlations" },
   { to: "/timeline", label: "Rejeu temporel", icon: FilmSlate, testid: "nav-timeline" },
   { to: "/community", label: "Base communautaire", icon: Globe, testid: "nav-community" },
+  { to: "/cipher", label: "Historique du chiffrement", icon: LockKeyOpen, testid: "nav-cipher" },
   { to: "/decode", label: "Décodage GSM", icon: Binary, testid: "nav-decode" },
   { to: "/decoder", label: "Décodeur de fichiers (grgsm_decode)", icon: FileAudio, testid: "nav-decoder" },
   { to: "/capture", label: "Capture Wireshark", icon: ShareNetwork, testid: "nav-capture" },
