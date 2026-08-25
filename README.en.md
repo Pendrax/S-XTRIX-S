@@ -8,7 +8,7 @@
 
 *100% passive · 100% legal · 0 simulated data — real signals only*
 
-![Version](https://img.shields.io/badge/version-1.6.5-06B6D4?style=flat-square)
+![Version](https://img.shields.io/badge/version-1.7.0-06B6D4?style=flat-square)
 ![Passive](https://img.shields.io/badge/mode-100%25%20passive-2ea44f?style=flat-square)
 ![Legal](https://img.shields.io/badge/use-legal%20only-blue?style=flat-square)
 ![Stack](https://img.shields.io/badge/stack-React%20%C2%B7%20FastAPI%20%C2%B7%20MongoDB-8957e5?style=flat-square)
@@ -138,7 +138,7 @@ git pull && ./update.sh    # fast: Docker cache is kept
 ./update.sh --full         # full rebuild (recompiles gr-gsm)
 ```
 
-The **version badge** in the top-right corner must read `v1.6.5` in grey. If it turns **red "MAJ requise"**, your frontend bundle is stale → `./update.sh` then `Ctrl+Shift+R`.
+The **version badge** in the top-right corner must read `v1.7.0` in grey. If it turns **red "MAJ requise"**, your frontend bundle is stale → `./update.sh` then `Ctrl+Shift+R`.
 
 ---
 

@@ -8,7 +8,7 @@
 
 *100 % passif · 100 % légal · 0 donnée simulée — uniquement du réel*
 
-![Version](https://img.shields.io/badge/version-1.6.5-06B6D4?style=flat-square)
+![Version](https://img.shields.io/badge/version-1.7.0-06B6D4?style=flat-square)
 ![Passive](https://img.shields.io/badge/mode-100%25%20passif-2ea44f?style=flat-square)
 ![Legal](https://img.shields.io/badge/usage-l%C3%A9gal%20uniquement-blue?style=flat-square)
 ![Stack](https://img.shields.io/badge/stack-React%20%C2%B7%20FastAPI%20%C2%B7%20MongoDB-8957e5?style=flat-square)
@@ -138,7 +138,7 @@ git pull && ./update.sh    # rapide : le cache Docker est conservé
 ./update.sh --full         # reconstruction complète (recompile gr-gsm)
 ```
 
-Le **badge de version** en haut à droite de l'interface doit afficher `v1.6.5` en gris. S'il est **rouge « MAJ requise »**, votre bundle frontend est périmé → `./update.sh` puis `Ctrl+Shift+R`.
+Le **badge de version** en haut à droite de l'interface doit afficher `v1.7.0` en gris. S'il est **rouge « MAJ requise »**, votre bundle frontend est périmé → `./update.sh` puis `Ctrl+Shift+R`.
 
 ---
 

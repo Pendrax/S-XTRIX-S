@@ -38,6 +38,9 @@ services:
     shm_size: "2gb"
     volumes:
       - /dev/bus/usb:/dev/bus/usb
+      # Déposez ici vos captures à décoder (cfile / bursts / I/Q brut rtl_sdr).
+      # Le module « Décodeur de fichiers » (grgsm_decode) les liste automatiquement.
+      - ./captures:/app/captures
 
   frontend:
     build:

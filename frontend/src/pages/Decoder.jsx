@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from "react";
+import { Link } from "react-router-dom";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { useSession } from "@/context/SessionContext";
@@ -9,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { CaretDown, ShieldCheck, MagnifyingGlass, Binary, DownloadSimple, Copy } from "@phosphor-icons/react";
+import { CaretDown, ShieldCheck, MagnifyingGlass, Binary, DownloadSimple, Copy, FileAudio } from "@phosphor-icons/react";
 import { toast } from "sonner";
 
 const val = (v) => (v && typeof v === "object" ? JSON.stringify(v) : String(v));
@@ -122,6 +123,11 @@ export default function Decoder() {
             <DownloadSimple size={14} /> Exporter transcription
           </Button>
         </a>
+        <Link to="/decoder" data-testid="decode-file-link" className="shrink-0">
+          <Button size="sm" variant="outline" className="h-7 gap-1.5 rounded-sm border-border text-xs">
+            <FileAudio size={14} /> Décodeur de fichiers
+          </Button>
+        </Link>
       </div>
 
       <div className="flex flex-1 min-h-0">

@@ -87,6 +87,14 @@ export const api = {
   sweepStop: (id) => client.post(`/sessions/${id}/sweep/stop`).then((r) => r.data),
   sweepStatus: (id) => client.get(`/sessions/${id}/sweep/status`).then((r) => r.data),
 
+  decodeTools: () => client.get("/decode/tools").then((r) => r.data),
+  decodeFiles: () => client.get("/decode/files").then((r) => r.data),
+  decodeUploadChunk: (form) => client.post("/decode/upload/chunk", form).then((r) => r.data),
+  decodeDeleteFile: (name) => client.delete(`/decode/files/${encodeURIComponent(name)}`).then((r) => r.data),
+  decodeFileStart: (id, payload) => client.post(`/sessions/${id}/decode/start`, payload).then((r) => r.data),
+  decodeFileStop: (id) => client.post(`/sessions/${id}/decode/stop`).then((r) => r.data),
+  decodeFileStatus: (id) => client.get(`/sessions/${id}/decode/status`).then((r) => r.data),
+
   captureFrames: (since = 0) => client.get("/capture/frames", { params: { since } }).then((r) => r.data),
   clearCaptureFrames: () => client.post("/capture/frames/clear").then((r) => r.data),
 

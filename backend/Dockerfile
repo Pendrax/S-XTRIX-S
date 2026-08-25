@@ -22,6 +22,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
       libosmocore-dev libcppunit-dev swig liblog4cpp5-dev \
       python3-scipy python3-numpy python3-six python3-mako python3-yaml python3-lxml \
       rtl-sdr librtlsdr-dev usbutils \
+      ffmpeg \
       python3 python3-venv python3-dev python3-pip \
     && rm -rf /var/lib/apt/lists/*
 

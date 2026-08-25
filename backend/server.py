@@ -8,7 +8,7 @@ import logging
 from datetime import datetime
 from typing import List, Optional
 
-from fastapi import FastAPI, APIRouter, HTTPException, UploadFile, File, Body
+from fastapi import FastAPI, APIRouter, HTTPException, UploadFile, File, Body, Form
 from fastapi.responses import FileResponse, PlainTextResponse
 from starlette.middleware.cors import CORSMiddleware
 
@@ -24,6 +24,8 @@ from gsm_decoder import decode_gsmtap, transcribe_cell, transcript_line, cell_tr
 from livemon import livemon, livemon_binary
 from sdcch import sdcch
 from sweeper import sweeper
+import grgsm_decode
+from grgsm_decode import decoder
 from version import APP_VERSION, BUILD_DATE, FEATURES
 from capture import capture as gsmtap_capture
 from gsm_decoder import arfcn_band, arfcn_freq_dl
@@ -116,6 +118,8 @@ async def _release_hardware(session_id: str):
     await livemon.stop(session_id)
     if sdcch.status().get("session_id") == session_id:
         await sdcch.stop()
+    if decoder.status().get("session_id") == session_id:
+        await decoder.stop()
     if gsmtap_capture.ingest_state().get("session_id") == session_id:
         gsmtap_capture.set_ingest(None)
 
@@ -377,7 +381,9 @@ async def download_artifact(artifact_id: str):
     path = ARTIFACT_DIR / art["filename"]
     if not path.exists():
         raise HTTPException(404, "Fichier absent")
-    return FileResponse(str(path), media_type="application/vnd.tcpdump.pcap", filename=art["filename"])
+    media = {"pcap": "application/vnd.tcpdump.pcap", "speech-wav": "audio/wav"}.get(
+        art.get("type"), "application/octet-stream")
+    return FileResponse(str(path), media_type=media, filename=art["filename"])
 
 
 # ---------------- Real-time GPS (browser posts points; gpsd fallback) ----------------
@@ -555,6 +561,104 @@ async def sweep_stop(session_id: str):
 @api.get("/sessions/{session_id}/sweep/status")
 async def sweep_status(session_id: str):
     return sweeper.status()
+
+
+# ---------------- grgsm_decode (file decoding: BCCH / SDCCH / TCH) ----------------
+@api.get("/decode/tools")
+async def decode_tools():
+    st = decoder.status()
+    return {"grgsm_decode": st["grgsm_decode"], "ffmpeg": st["ffmpeg"],
+            "modes": list(grgsm_decode.MODES), "codecs": list(grgsm_decode.CODECS),
+            "subslot_modes": list(grgsm_decode.SUBSLOT_MODES),
+            "tch_modes": list(grgsm_decode.TCH_MODES),
+            "capture_dir": str(grgsm_decode.CAPTURE_DIR),
+            "extensions": {"cfile": sorted(grgsm_decode.CFILE_EXT),
+                           "bursts": sorted(grgsm_decode.BURST_EXT),
+                           "raw": sorted(grgsm_decode.RAW_EXT)}}
+
+
+@api.get("/decode/files")
+async def decode_files():
+    return {"files": grgsm_decode.list_inputs(),
+            "capture_dir": str(grgsm_decode.CAPTURE_DIR)}
+
+
+@api.post("/decode/upload/chunk")
+async def decode_upload_chunk(file: UploadFile = File(...), upload_id: str = Form(...),
+                              index: int = Form(...), total: int = Form(...),
+                              filename: str = Form(...)):
+    """Chunked upload: large cfiles cannot go through the proxy in one request."""
+    try:
+        name = grgsm_decode.safe_name(filename)
+        uid = grgsm_decode.safe_name(upload_id)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    if grgsm_decode.classify(name) == "unknown":
+        raise HTTPException(400, "Extension non supportée (cfile / bursts / IQ brut)")
+    grgsm_decode.UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+    part = grgsm_decode.UPLOAD_DIR / f"{uid}.part"
+    if int(index) == 0 and part.exists():
+        part.unlink()
+    chunk = await file.read()
+    with open(part, "ab") as f:
+        f.write(chunk)
+    done = int(index) >= int(total) - 1
+    if not done:
+        return {"received": part.stat().st_size, "index": index, "total": total, "done": False}
+    target = grgsm_decode.CAPTURE_DIR / name
+    grgsm_decode.CAPTURE_DIR.mkdir(parents=True, exist_ok=True)
+    part.replace(target)
+    return {"received": target.stat().st_size, "done": True, "filename": name,
+            "size": target.stat().st_size, "kind": grgsm_decode.classify(name)}
+
+
+@api.delete("/decode/files/{name}")
+async def decode_delete_file(name: str):
+    try:
+        path = grgsm_decode.resolve_input(name)
+    except ValueError as e:
+        raise HTTPException(404, str(e))
+    try:
+        path.unlink()
+    except OSError as e:
+        raise HTTPException(400, f"Suppression impossible : {e}")
+    return {"deleted": path.name}
+
+
+@api.post("/sessions/{session_id}/decode/start")
+async def decode_start(session_id: str, body: dict = Body(default={})):
+    if not await db.sessions.find_one({"id": session_id}, {"_id": 0}):
+        raise HTTPException(404, "Session introuvable")
+    try:
+        return await decoder.start(session_id,
+                                   file=body.get("file"),
+                                   mode=body.get("mode", "BCCH"),
+                                   timeslots=body.get("timeslots") or [0],
+                                   subslot=body.get("subslot"),
+                                   arfcn=body.get("arfcn"),
+                                   freq_mhz=body.get("freq_mhz"),
+                                   samp_rate=body.get("samp_rate", 1000000),
+                                   ppm=body.get("ppm", 0),
+                                   a5=body.get("a5", 1),
+                                   kc=body.get("kc"),
+                                   codec=body.get("codec", "FR"),
+                                   sub_channel=body.get("sub_channel", 0),
+                                   multi_rate=body.get("multi_rate"),
+                                   voice_boundary=body.get("voice_boundary", False),
+                                   verbose=body.get("verbose", True),
+                                   print_bursts=body.get("print_bursts", False))
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@api.post("/sessions/{session_id}/decode/stop")
+async def decode_stop(session_id: str):
+    return await decoder.stop()
+
+
+@api.get("/sessions/{session_id}/decode/status")
+async def decode_status(session_id: str):
+    return decoder.status()
 
 
 @api.post("/capture/ingest")

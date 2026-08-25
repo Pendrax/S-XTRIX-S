@@ -28,7 +28,7 @@ TMP_DIR = "/tmp/sdr_sdcch"
 MODES = ("SDCCH8", "BCCH_SDCCH4")
 
 
-def _convert_iq(src: str, dst: str, chunk: int = 1 << 22) -> int:
+def convert_iq_u8_to_cfile(src: str, dst: str, chunk: int = 1 << 22) -> int:
     """uint8 I/Q (rtl_sdr) → complex64 cfile (GNU Radio)."""
     total = 0
     with open(src, "rb") as f, open(dst, "wb") as g:
@@ -139,7 +139,7 @@ class SdcchManager:
 
             # 2) uint8 IQ → cfile complex64
             self._state["phase"] = "converting"
-            n = await asyncio.to_thread(_convert_iq, raw, cfile)
+            n = await asyncio.to_thread(convert_iq_u8_to_cfile, raw, cfile)
             self._say(f"conversion cfile : {n / 1e6:.1f} M échantillons")
             os.remove(raw)
 

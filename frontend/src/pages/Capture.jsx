@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { Link } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { useSession } from "@/context/SessionContext";
@@ -208,6 +209,10 @@ export default function Capture() {
             badgeColor={lmOn ? "#10B981" : (tools?.livemon_available ? "#06B6D4" : "#EF4444")}>
             <p className="text-[11px] text-muted-foreground mb-3">
               Lance <span className="mono">grgsm_livemon_headless</span> sur un <b>ARFCN</b> ou une <b>fréquence saisie à la main</b> (MHz) et pousse le vrai GSMTAP vers Wireshark. Nécessite un RTL-SDR + gr-gsm en local.
+              {" "}
+              <Link to="/decoder" data-testid="cap-decoder-link" className="text-signal-active hover:underline">
+                Décoder un fichier de capture (SDCCH / TCH / A5) →
+              </Link>
             </p>
             {!tools?.hardware_ready && (
               <div className="mb-3 text-[11px] text-signal-alert bg-signal-alert/10 border border-signal-alert/30 rounded-sm px-2 py-1.5" data-testid="livemon-unavailable">
