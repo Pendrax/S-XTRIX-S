@@ -1,0 +1,21 @@
+{
+  "summary": "Iteration 15 — Full validation of v1.6.2 new feature: Balayage automatique des ARFCN. Backend pytest: 56 passed / 15 skipped / 0 failed (includes /app/backend/tests/test_sweeper.py 4/4 green: dwell + skip silent, livemon failure non-blocking, auto queue expansion with neighbours, clean stop). Integration script /app/tests/test_sweep.py: 21/21 OK — build_queue auto (observed + neighbours + seed), band GSM900=124, EGSM900=194 (bande d'extension corrigée), DCS1800=374, GSM850=124; manual mode ignores observed; ARFCN out-of-bounds ignored; queue capped at MAX_QUEUE. E-GSM freqs: ARFCN 44→943.8, 975→925.2, 1023→934.8, 0→935.0, 700(DCS)→1842.8 MHz. Endpoints: GET /sweep/status returns phase='idle', running=false, bands={GSM900:124, EGSM900:194, DCS1800:374, GSM850:124}; POST /sweep/start returns 400 'Matériel RTL-SDR absent' without RTL-SDR (attendu en cloud), 400 on invalid source, 404 on unknown session; POST /sweep/stop idempotent (200, running=false). ARFCN counters fed by REAL GSMTAP frames on UDP 127.0.0.1:4729: ARFCN 77 counted (4 frames), max_dbm=-63, CID=777 decoded. Frontend: 9/9 routes (/, /map, /threats, /capture, /decode, /replay, /spectrum, /community, /timeline) load with 0 console errors. version-badge shows 'v1.6.2' in grey rgb(161,161,170). /capture card Y-order: radio-diagnostics 105 → si-observed 237 → sweep-auto 371 → sdcch-capture 595 → live-frames 745+ ✓. SweepAuto card: all data-testid present (sweep-source, sweep-arfcns, sweep-dwell, sweep-mode, sweep-skip-silent, sweep-sdcch-auto, sweep-start-btn, sweep-unavailable). Red banner 'grgsm_livemon introuvable' visible in cloud; sweep-start-btn is disabled ✓. Source selector: switching to 'Bande complète' shows sweep-band and hides sweep-arfcns; switching to 'Liste manuelle' reverses it ✓. Both switches (sweep-skip-silent, sweep-sdcch-auto) toggle (true→false verified). Session cleanup done — only pre-existing 'S XTRIX — Temps réel' session remains.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {"ui_bugs": [], "integration_issues": [], "design_issues": []},
+  "test_report_links": [
+    "/app/test_reports/pytest/iter15.xml",
+    "/app/backend/tests/test_sweeper.py",
+    "/app/tests/test_sweep.py"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "server.py still >700 lines — modular split still recommended (already flagged in prior iterations), not a blocker."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "100% (56/56 executed + 21/21 integration, 15 skipped by design)", "frontend": "100% (9/9 routes 0 console errors, all sweep-auto controls verified)"},
+  "test_credentials": "N/A (no auth in app)",
+  "seed_data_creation": "Transient session 'TEST SWEEP UI' created via POST /api/sessions and DELETEd at end of run. /app/tests/test_sweep.py also creates+deletes its own 'TEST SWEEP' session and calls /capture/frames/clear. Final state: only the pre-existing 'S XTRIX — Temps réel' session remains.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "v1.6.2 balayage automatique feature is fully green: mécanique (test_sweeper.py 4/4), file de construction + fréquences E-GSM + endpoints + compteurs GSMTAP réels (test_sweep.py 21/21), UI /capture SweepAuto card (position + controls + disabled state en cloud). The 400 'Matériel RTL-SDR absent' on /sweep/start is EXPECTED behaviour in cloud — not a bug. Pytest command: cd /app && export REACT_APP_BACKEND_URL=$(grep REACT_APP_BACKEND_URL frontend/.env | cut -d= -f2) && cd backend && python3 -m pytest tests/ -q. Integration: API=$REACT_APP_BACKEND_URL python3 /app/tests/test_sweep.py."
+}

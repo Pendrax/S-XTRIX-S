@@ -1,0 +1,144 @@
+"""Boucle de balayage automatique des ARFCN — mécanique testée sans RTL-SDR.
+
+Le pod cloud n'a pas de clé RTL-SDR : on substitue `livemon` (lancement du
+process gr-gsm) et `capture` (compteurs de trames) par des doubles de test pour
+vérifier la mécanique du balayage — durée de séjour, saut des canaux muets,
+enregistrement des résultats, mode « un passage », expansion de la file en mode
+auto, arrêt propre. Aucune donnée radio n'est fabriquée dans l'application : les
+compteurs viennent du double de test, jamais du code de production.
+"""
+import asyncio
+
+import sweeper as sw
+
+
+class FakeLivemon:
+    def __init__(self, fail_on=()):
+        self.started = []
+        self.stopped = 0
+        self.fail_on = set(fail_on)
+
+    async def start(self, sid, arfcn=None, gain=None):
+        if arfcn in self.fail_on:
+            raise RuntimeError("grgsm_livemon s'est arrêté immédiatement — test")
+        self.started.append(arfcn)
+        return {}
+
+    async def stop(self, sid):
+        self.stopped += 1
+
+
+class FakeCapture:
+    """Compteurs de trames : `active` = trames ajoutées à chaque lecture."""
+
+    def __init__(self, active=None, snapshot=None):
+        self.active = dict(active or {})
+        self.counts = {}
+        self.snap = list(snapshot or [])
+        self.ingest = None
+
+    def arfcn_stats(self, arfcn):
+        a = int(arfcn)
+        if a in self.active:
+            self.counts[a] = self.counts.get(a, 0) + self.active[a]
+        return {"arfcn": a, "frames": self.counts.get(a, 0),
+                "plmn": "208-01" if a in self.active else None,
+                "cid": 4321 if a in self.active else None, "lac": 100,
+                "neighbours": [], "ciphering": None, "max_dbm": -70, "si_seen": ["SI3"]}
+
+    def set_ingest(self, sid):
+        self.ingest = sid
+
+    def si_snapshot(self):
+        return self.snap
+
+
+def _install(livemon, capture):
+    sw.livemon = livemon
+    sw.capture = capture
+    sw.livemon_binary = lambda: "/usr/bin/grgsm_livemon_headless"
+    sw.sweeper = sw.SweepManager()
+    return sw.sweeper
+
+
+def test_sweep_once_skips_silent_channel():
+    lm, cap = FakeLivemon(), FakeCapture(active={10: 4})
+    mgr = _install(lm, cap)
+
+    async def run():
+        await mgr.start("sess", source="manual", arfcns=[10, 20], dwell_s=5,
+                        mode="once", skip_silent=True, silent_after_s=3)
+        for _ in range(40):
+            await asyncio.sleep(0.5)
+            if not mgr.status()["running"]:
+                break
+        return mgr.status()
+
+    st = asyncio.run(run())
+    assert lm.started == [10, 20], lm.started
+    assert st["phase"] == "done" and st["cycles"] == 1
+    assert cap.ingest == "sess"  # ingestion activée automatiquement
+    res = {r["arfcn"]: r for r in st["results"]}
+    assert res[10]["frames"] > 0 and res[10]["plmn"] == "208-01"
+    assert res[20]["frames"] == 0 and res[20]["error"] is None
+    assert st["found"] == 1
+    assert lm.stopped >= 2  # livemon arrêté après chaque canal
+
+
+def test_sweep_survives_livemon_failure():
+    lm, cap = FakeLivemon(fail_on=[30]), FakeCapture()
+    mgr = _install(lm, cap)
+
+    async def run():
+        await mgr.start("sess", source="manual", arfcns=[30, 40], dwell_s=5,
+                        mode="once", skip_silent=True, silent_after_s=3)
+        for _ in range(40):
+            await asyncio.sleep(0.5)
+            if not mgr.status()["running"]:
+                break
+        return mgr.status()
+
+    st = asyncio.run(run())
+    res = {r["arfcn"]: r for r in st["results"]}
+    assert lm.started == [40]                      # 30 a échoué, on continue
+    assert "test" in (res[30]["error"] or "")
+    assert res[40]["visits"] == 1
+    assert st["phase"] == "done"
+
+
+def test_sweep_auto_queue_grows_with_neighbours():
+    snap = [{"arfcn": 10, "neighbours": [11]}]
+    lm, cap = FakeLivemon(), FakeCapture(active={10: 3}, snapshot=snap)
+    mgr = _install(lm, cap)
+
+    async def run():
+        await mgr.start("sess", source="auto", arfcns=[10], dwell_s=5,
+                        mode="once", skip_silent=True, silent_after_s=3)
+        for _ in range(60):
+            await asyncio.sleep(0.5)
+            if not mgr.status()["running"]:
+                break
+        return mgr.status()
+
+    st = asyncio.run(run())
+    assert st["queue"] == [10, 11], st["queue"]     # voisin découvert → ajouté
+    assert lm.started == [10, 11]
+    assert st["queue_len"] == 2 and st["phase"] == "done"
+
+
+def test_sweep_stop_releases_device():
+    lm, cap = FakeLivemon(), FakeCapture(active={50: 2})
+    mgr = _install(lm, cap)
+
+    async def run():
+        await mgr.start("sess", source="manual", arfcns=[50, 60, 70], dwell_s=60,
+                        mode="loop", skip_silent=False)
+        await asyncio.sleep(2)
+        assert mgr.status()["running"] is True
+        st = await mgr.stop()
+        return st
+
+    st = asyncio.run(run())
+    assert st["phase"] == "stopped" and st["running"] is False
+    assert st["current"] is None
+    assert lm.stopped >= 1

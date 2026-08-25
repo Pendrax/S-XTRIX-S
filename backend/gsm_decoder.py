@@ -48,6 +48,8 @@ def arfcn_freq_dl(arfcn: int) -> float:
         return round(1805.2 + 0.2 * (arfcn - 512), 4)
     if 128 <= arfcn <= 251:
         return round(869.2 + 0.2 * (arfcn - 128), 4)
+    if 955 <= arfcn <= 1023:  # E-GSM extension band (3GPP TS 45.005)
+        return round(935.0 + 0.2 * (arfcn - 1024), 4)
     return round(935.0 + 0.2 * arfcn, 4)
 
 

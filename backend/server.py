@@ -23,6 +23,7 @@ from pcap import write_pcap, GSMTAP_PORT
 from gsm_decoder import decode_gsmtap, transcribe_cell, transcript_line, cell_transcript_text
 from livemon import livemon, livemon_binary
 from sdcch import sdcch
+from sweeper import sweeper
 from version import APP_VERSION, BUILD_DATE, FEATURES
 from capture import capture as gsmtap_capture
 from gsm_decoder import arfcn_band, arfcn_freq_dl
@@ -489,6 +490,41 @@ async def sdcch_stop(session_id: str):
 @api.get("/sessions/{session_id}/sdcch/status")
 async def sdcch_status(session_id: str):
     return sdcch.status()
+
+
+# ---------------- Automatic ARFCN sweep (livemon hopping) ----------------
+@api.post("/sessions/{session_id}/sweep/start")
+async def sweep_start(session_id: str, body: dict = Body(default={})):
+    if not await db.sessions.find_one({"id": session_id}, {"_id": 0}):
+        raise HTTPException(404, "Session introuvable")
+    if not await asyncio.to_thread(hardware_ready):
+        raise HTTPException(400, "Matériel RTL-SDR absent — le balayage automatique nécessite "
+                                 "un RTL-SDR local et gr-gsm")
+    try:
+        st = await sweeper.start(session_id,
+                                 source=body.get("source", "auto"),
+                                 band=body.get("band"),
+                                 arfcns=body.get("arfcns"),
+                                 dwell_s=body.get("dwell_s", 20),
+                                 mode=body.get("mode", "loop"),
+                                 skip_silent=body.get("skip_silent", True),
+                                 silent_after_s=body.get("silent_after_s", 8),
+                                 sdcch_auto=body.get("sdcch_auto", False),
+                                 sdcch_seconds=body.get("sdcch_seconds", 20),
+                                 gain=body.get("gain"))
+    except Exception as e:
+        raise HTTPException(400, str(e))
+    return st
+
+
+@api.post("/sessions/{session_id}/sweep/stop")
+async def sweep_stop(session_id: str):
+    return await sweeper.stop()
+
+
+@api.get("/sessions/{session_id}/sweep/status")
+async def sweep_status(session_id: str):
+    return sweeper.status()
 
 
 @api.post("/capture/ingest")

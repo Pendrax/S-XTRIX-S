@@ -85,6 +85,9 @@ class CaptureListener:
         e["frames"] += 1
         e["last_seen"] = time.time()
         e["freq_mhz"] = d.get("freq_dl_mhz")
+        sig = d.get("signal_dbm")
+        if isinstance(sig, int) and -150 <= sig <= -1:
+            e["max_dbm"] = max(sig, e.get("max_dbm", -999))
         mt = l3.get("message_type_code")
         name = l3.get("message_type")
         if name and name not in e["si_seen"] and mt in (0x19, 0x1a, 0x1b, 0x1c, 0x02, 0x03):
@@ -162,6 +165,7 @@ class CaptureListener:
                 "neighbours": e.get("neighbours", []),
                 "neighbour_format": e.get("neighbour_format"),
                 "ciphering": e.get("ciphering"),
+                "max_dbm": e.get("max_dbm"),
                 "cell_reselect_offset_db": cs.get("cell_reselect_offset_db"),
                 "rxlev_access_min_dbm": cs.get("rxlev_access_min_dbm"),
                 "cell_barred": rc.get("cell_barred"),
@@ -170,6 +174,16 @@ class CaptureListener:
                 "gprs": (e.get("gprs_indicator") or {}).get("supported"),
             })
         return out
+
+    def arfcn_stats(self, arfcn) -> dict:
+        """Live per-ARFCN counters (used by the automatic sweep)."""
+        e = self._si.get(int(arfcn)) or {}
+        cs = e.get("cell_selection_parameters") or {}
+        return {"arfcn": int(arfcn), "frames": e.get("frames", 0),
+                "plmn": e.get("plmn"), "cid": e.get("cid"), "lac": e.get("lac"),
+                "neighbours": e.get("neighbours", []), "ciphering": e.get("ciphering"),
+                "max_dbm": e.get("max_dbm"), "si_seen": e.get("si_seen", []),
+                "cro": cs.get("cell_reselect_offset_db"), "last_seen": e.get("last_seen")}
 
     def _observed_si(self, arfcn) -> dict:
         e = self._si.get(arfcn) or {}

@@ -83,6 +83,10 @@ export const api = {
   sdcchStop: (id) => client.post(`/sessions/${id}/sdcch/stop`).then((r) => r.data),
   sdcchStatus: (id) => client.get(`/sessions/${id}/sdcch/status`).then((r) => r.data),
 
+  sweepStart: (id, payload) => client.post(`/sessions/${id}/sweep/start`, payload).then((r) => r.data),
+  sweepStop: (id) => client.post(`/sessions/${id}/sweep/stop`).then((r) => r.data),
+  sweepStatus: (id) => client.get(`/sessions/${id}/sweep/status`).then((r) => r.data),
+
   captureFrames: (since = 0) => client.get("/capture/frames", { params: { since } }).then((r) => r.data),
   clearCaptureFrames: () => client.post("/capture/frames/clear").then((r) => r.data),
 
