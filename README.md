@@ -53,9 +53,11 @@
 |---|---|---|
 | 🗺️ | **Carte interactive** | Cellules colorées par opérateur, drapeaux de menace, position GPS temps réel |
 | 🚨 | **Détecteur Rogue BTS** | Notation de menace (Critique → Faible) avec indices détaillés (chiffrement A5/0, signal, LAC, voisinage, réselection forcée…) |
+| ⚙️ | **Réglage des seuils** | Panneau pour ajuster les **poids** des indices et les **seuils** (niveaux, dBm signal fort, CRO, distances) selon votre terrain — persistant |
 | 🔥 | **Carte de chaleur** | Zones de détection d'IMSI-catchers agrégées **au fil du temps** |
 | 🔗 | **Corrélation avancée** | Persistance inter-sessions · IMSI-catcher **mobile** · vue campagne globale |
-| 🛰️ | **Base 100 % crowdsourcée** | Aucune base gouvernementale : les cellules sont peuplées **uniquement par vos scans** |
+| ⏱️ | **Rejeu temporel** | Curseur de temps (lecture/pause · ×1/×2/×4) rejouant l'**apparition des détections** + histogramme d'activité |
+| 🛰️ | **Base communautaire** | Toutes les cellules **fusionnées** (multi-sessions) avec un **score de fiabilité** · base 100 % crowdsourcée, aucune base gouvernementale |
 | 📶 | **Vue spectrale** | Rendu des fréquences détectées (2G/3G/4G/5G, calcul EARFCN/UARFCN/NR-ARFCN) |
 | 🦈 | **Export Wireshark** | Flux **GSMTAP** live + fichiers **PCAP** rejouables |
 | 🧬 | **Transcription GSM** | Décodage détaillé des trames (arbre façon Wireshark) |
@@ -113,7 +115,8 @@ sudo reboot
 # 3) Vérifier que la clé est vue
 rtl_test -t          # -> "Found 1 device(s)"
 
-# 4) Lancer l'app (backend FastAPI + frontend React) puis brancher la clé 🔌
+# 4) Installer & lancer (génère les .env, démarre Mongo + backend 8001 + frontend 3000)
+./install.sh && ./run_local.sh
 ```
 
 Le badge **RTL-SDR** passe au vert 🟢 → créez une session → **Démarrer** → scan réel ! 🎯

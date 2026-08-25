@@ -53,9 +53,11 @@
 |---|---|---|
 | 🗺️ | **Interactive map** | Cells colored by operator, threat flags, real-time GPS position |
 | 🚨 | **Rogue BTS detector** | Threat scoring (Critical → Low) with detailed indicators (A5/0 encryption, signal, LAC, neighbours, forced reselection…) |
+| ⚙️ | **Threshold tuning** | Panel to adjust indicator **weights** and **thresholds** (levels, strong-signal dBm, CRO, distances) to your field — persisted |
 | 🔥 | **Heatmap** | IMSI-catcher detection hotspots aggregated **over time** |
 | 🔗 | **Advanced correlation** | Cross-session persistence · **mobile** IMSI-catcher · global campaign view |
-| 🛰️ | **100% crowdsourced base** | No government database: cells are populated **only by your own scans** |
+| ⏱️ | **Time replay** | Time slider (play/pause · ×1/×2/×4) replaying the **appearance of detections** + activity histogram |
+| 🛰️ | **Community base** | All cells **merged** (multi-session) with a **reliability score** · 100% crowdsourced, no government database |
 | 📶 | **Spectrum view** | Rendering of detected frequencies (2G/3G/4G/5G, EARFCN/UARFCN/NR-ARFCN math) |
 | 🦈 | **Wireshark export** | Live **GSMTAP** stream + replayable **PCAP** files |
 | 🧬 | **GSM transcription** | Detailed frame decoding (Wireshark-style tree) |
@@ -113,7 +115,8 @@ sudo reboot
 # 3) Confirm the dongle is detected
 rtl_test -t          # -> "Found 1 device(s)"
 
-# 4) Run the app (FastAPI backend + React frontend), then plug in the dongle 🔌
+# 4) Install & run (generates .env files, starts Mongo + backend 8001 + frontend 3000)
+./install.sh && ./run_local.sh
 ```
 
 The **RTL-SDR** badge turns green 🟢 → create a session → **Start** → real scan! 🎯
