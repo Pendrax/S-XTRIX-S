@@ -8,7 +8,8 @@ import { fmtBytes, copyToClipboard } from "@/lib/format";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { Broadcast, CellTower, FileArrowDown, DownloadSimple, ShieldCheck, Copy, Play, Stop, ListDashes, Trash } from "@phosphor-icons/react";
+import { Broadcast, CellTower, FileArrowDown, DownloadSimple, ShieldCheck, Copy, Play, Stop, ListDashes, Trash, Crosshair } from "@phosphor-icons/react";
+import { Switch } from "@/components/ui/switch";
 import { toast } from "sonner";
 
 function Card({ title, icon: Icon, badge, badgeColor, children }) {
@@ -37,7 +38,39 @@ export default function Capture() {
 
   const { data: cap } = useQuery({ queryKey: ["capture-frames"], queryFn: () => api.captureFrames(0), refetchInterval: 1200 });
   const frames = cap?.frames || [];
+  const rate = cap?.rate_5s ?? 0;
+  const ingest = cap?.ingest;
   const clearM = useMutation({ mutationFn: () => api.clearCaptureFrames(), onSuccess: () => qc.invalidateQueries({ queryKey: ["capture-frames"] }) });
+
+  const { data: points = [] } = useQuery({ queryKey: ["points", id], queryFn: () => api.getPoints(id), enabled: !!id, refetchInterval: 10000 });
+
+  const ingestM = useMutation({
+    mutationFn: (enabled) => api.captureIngest(id, enabled),
+    onSuccess: (s) => {
+      qc.invalidateQueries({ queryKey: ["capture-frames"] });
+      toast[s.enabled ? "success" : "info"](s.enabled
+        ? "Ingestion activée : les trames SI3 deviennent des cellules"
+        : "Ingestion désactivée");
+    },
+    onError: (e) => toast.error(e?.response?.data?.detail || "Ingestion impossible"),
+  });
+
+  const pointM = useMutation({
+    mutationFn: (p) => api.addPoint(p),
+    onSuccess: () => { toast.success("Position enregistrée"); qc.invalidateQueries({ queryKey: ["points", id] }); },
+    onError: (e) => toast.error(e?.response?.data?.detail || "Position non enregistrée"),
+  });
+
+  const useGps = () => {
+    if (!navigator.geolocation) return toast.error("Géolocalisation indisponible dans ce navigateur");
+    navigator.geolocation.getCurrentPosition(
+      (pos) => pointM.mutate({
+        session_id: id, name: "Position GPS", lat: pos.coords.latitude, lon: pos.coords.longitude,
+        source: "gps", accuracy_m: pos.coords.accuracy, notes: "Capture GSMTAP live",
+      }),
+      (err) => toast.error(`GPS refusé : ${err.message}`),
+      { enableHighAccuracy: true, timeout: 10000 });
+  };
 
   const lmOn = livemon?.running;
   const lmM = useMutation({
@@ -72,14 +105,46 @@ export default function Capture() {
 
           {/* Live GSMTAP frames captured from UDP 4729 */}
           <div className="lg:col-span-2 border border-border bg-surface rounded-sm flex flex-col" data-testid="live-frames-card">
-            <div className="px-3 py-2 border-b border-border flex items-center gap-2">
+            <div className="px-3 py-2 border-b border-border flex items-center gap-2 flex-wrap">
               <ListDashes size={15} className="text-signal-active" />
               <span className="text-xs font-semibold uppercase tracking-wide">Trames GSMTAP en direct</span>
-              <span className="ml-auto text-[10px] mono" style={{ color: cap?.listening ? "#10B981" : "#71717a" }}>
-                {cap?.listening ? "à l'écoute UDP 4729" : "listener inactif"} · {cap?.total_received ?? 0} reçues
+              <span data-testid="frame-rate" className="text-[11px] mono px-1.5 py-0.5 rounded-sm border"
+                style={{ color: rate > 0 ? "#10B981" : "#71717a", borderColor: rate > 0 ? "#10B98155" : "#3f3f46" }}>
+                {rate} trames/s
               </span>
-              <button data-testid="clear-frames" onClick={() => clearM.mutate()} className="text-muted-foreground hover:text-foreground ml-2" title="Vider"><Trash size={13} /></button>
+              <span className="text-[10px] mono text-muted-foreground">
+                pic 30 s : {cap?.rate_30s ?? 0}/s · {cap?.total_received ?? 0} reçues
+                {ingest?.enabled ? ` · ${ingest.ingested} ingérées · ${ingest.cells} cellule(s)` : ""}
+              </span>
+              <span className="ml-auto text-[10px] mono" style={{ color: cap?.listening ? "#10B981" : "#71717a" }}>
+                {cap?.listening ? "à l'écoute UDP 4729" : "listener inactif"}
+              </span>
+              <div className="flex items-center gap-1.5 h-7 px-2 rounded-sm border border-border bg-surface-elevated"
+                data-testid="ingest-toggle">
+                <span className={`text-[10px] ${ingest?.enabled ? "text-signal-trusted" : "text-muted-foreground"}`}>
+                  Ingérer en cellules
+                </span>
+                <Switch checked={!!ingest?.enabled} onCheckedChange={(v) => ingestM.mutate(v)}
+                  data-testid="ingest-switch" />
+              </div>
+              <button data-testid="clear-frames" onClick={() => clearM.mutate()} className="text-muted-foreground hover:text-foreground ml-1" title="Vider"><Trash size={13} /></button>
             </div>
+            {ingest?.enabled && points.length === 0 && (
+              <div className="px-3 py-1.5 border-b border-border/60 flex items-center gap-2 bg-signal-alert/10" data-testid="ingest-no-position">
+                <span className="text-[11px] text-signal-alert flex-1">
+                  Position inconnue : les cellules ingérées n'apparaîtront pas sur la carte tant qu'aucun point de mesure n'existe.
+                </span>
+                <Button data-testid="use-gps-btn" size="sm" variant="outline" className="h-6 gap-1 rounded-sm border-border text-[10px]"
+                  onClick={useGps} disabled={pointM.isPending}>
+                  <Crosshair size={12} /> Utiliser ma position GPS
+                </Button>
+              </div>
+            )}
+            {ingest?.last_error && (
+              <div className="px-3 py-1 text-[10px] mono text-signal-alert border-b border-border/60" data-testid="ingest-error">
+                Ingestion : {ingest.last_error}
+              </div>
+            )}
             <div className="grid grid-cols-[56px_1fr_58px_44px_1.4fr_110px] gap-2 px-3 py-1.5 text-[10px] uppercase tracking-wide text-muted-foreground border-b border-border/60">
               <span>#</span><span>Canal</span><span>ARFCN</span><span>TS</span><span>Message L3</span><span>PLMN / CID</span>
             </div>

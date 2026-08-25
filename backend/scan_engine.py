@@ -47,6 +47,12 @@ async def _get_point(session_id: str):
     return await db.points.find_one({"session_id": session_id}, {"_id": 0}, sort=[("created_at", -1)])
 
 
+async def latest_point(session_id: str):
+    """Most recent measurement point of a session (None if the position is
+    unknown — no position is ever fabricated here)."""
+    return await _get_point(session_id)
+
+
 async def _emit_event(session_id, etype, ckey, severity, message, details=None):
     from models import Event
     ev = Event(session_id=session_id, type=etype, cell_key=ckey,

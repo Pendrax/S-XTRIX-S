@@ -146,9 +146,13 @@ def _assess_cell(c: dict, op_lac, op_count, ev_by_cell, cfg) -> dict:
     add("no_encryption", "Chiffrement désactivé (A5/0)", "critical", w["no_encryption"], no_enc,
         (f"Chiffrement observé sur BCCH : {ciph}" if ciph else "Chiffrement non observé (SI3 indisponible)"))
 
-    strong = (c.get("max_power") or -120) > p["strong_signal_dbm"]
+    mp = c.get("max_power")
+    # A GSM downlink read by an RTL-SDR is always well below 0 dBm: a value at
+    # or above -1 dBm means the frame carried no signal level (not observed).
+    strong = mp is not None and p["strong_signal_dbm"] < mp <= -1
     add("strong_signal", "Signal anormalement fort", "warning", w["strong_signal"], strong,
-        f"pic {c.get('max_power')} dBm (seuil {p['strong_signal_dbm']} dBm · moy {c.get('avg_power')} dBm)")
+        (f"pic {mp} dBm (seuil {p['strong_signal_dbm']} dBm · moy {c.get('avg_power')} dBm)"
+         if mp is not None and mp <= -1 else "niveau de signal non observé"))
 
     dom_lac, dom_n = (op_lac[op].most_common(1)[0] if op_lac[op] else (None, 0))
     lac_anom = (op_count[op] >= 4 and dom_lac is not None

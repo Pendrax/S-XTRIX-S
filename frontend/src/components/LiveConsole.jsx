@@ -3,7 +3,7 @@ import { powerColor, operatorColor, fmtTime } from "@/lib/format";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Trash } from "@phosphor-icons/react";
 
-export function LiveConsole({ observations = [], running, onClear }) {
+export function LiveConsole({ observations = [], running, onClear, source }) {
   const endRef = useRef(null);
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: "auto" });
@@ -30,7 +30,8 @@ export function LiveConsole({ observations = [], running, onClear }) {
         <div className="p-2 mono text-xs leading-relaxed" data-testid="live-console">
           {observations.length === 0 && (
             <div className="text-muted-foreground py-8 text-center">
-              {running ? "En attente de trames…" : "Démarrez la session pour capturer des trames"}
+              {running ? "En attente de trames…"
+                : (source || "Démarrez la session (scan RTL-SDR) ou lancez grgsm_livemon avec l'ingestion activée")}
             </div>
           )}
           {observations.map((o) => (

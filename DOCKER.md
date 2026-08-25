@@ -56,6 +56,8 @@ docker compose up --build -d
 - 🌐 **Frontend** : http://localhost:3000
 - 🔌 **API backend** : http://localhost:8001/api/
 - 📡 Branchez la clé RTL-SDR → le badge **RTL-SDR** passe au **vert 🟢** → **Nouvelle session** → **Démarrer** → scan réel 🎯
+- 🎧 **Capture continue (recommandé)** : page *Capture Wireshark* → carte **grgsm_livemon** → ARFCN + **Lancer**. L'**ingestion est activée automatiquement** : chaque trame **SI3** reçue (MCC/MNC/LAC/CID/ARFCN/niveau) devient une observation → la **Live Signal Console**, la **carte** et les **menaces** se remplissent en direct. Le compteur **« X trames/s »** confirme immédiatement que la clé capte.
+- 📍 Pour voir les cellules sur la carte, une position est nécessaire : bouton **« Utiliser ma position GPS »** (bandeau de la carte des trames) ou ajout d'un point de mesure depuis *Map & Cells*.
 
 Commandes utiles :
 ```bash

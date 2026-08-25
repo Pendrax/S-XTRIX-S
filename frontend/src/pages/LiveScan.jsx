@@ -17,17 +17,22 @@ export default function LiveScan() {
   const id = active?.id;
   const running = active?.status === "running";
 
+  const { data: cap } = useQuery({
+    queryKey: ["cap-rate"], queryFn: () => api.captureFrames(2000000000), refetchInterval: 2000,
+  });
+  const ingesting = !!cap?.ingest?.enabled;
+
   const { data: obs = [] } = useQuery({
     queryKey: ["obs", id], queryFn: () => api.observations(id, 250),
-    enabled: !!id, refetchInterval: running ? 2000 : 6000,
+    enabled: !!id, refetchInterval: running || ingesting ? 2000 : 6000,
   });
   const { data: events = [] } = useQuery({
     queryKey: ["events", id], queryFn: () => api.events({ session_id: id, limit: 100 }),
-    enabled: !!id, refetchInterval: running ? 2000 : 6000,
+    enabled: !!id, refetchInterval: running || ingesting ? 2000 : 6000,
   });
   const { data: summary } = useQuery({
     queryKey: ["summary", id], queryFn: () => api.summary(id),
-    enabled: !!id, refetchInterval: running ? 2000 : 6000,
+    enabled: !!id, refetchInterval: running || ingesting ? 2000 : 6000,
   });
   const { data: xtrix } = useQuery({
     queryKey: ["xtrix-status"], queryFn: api.xtrixStatus, refetchInterval: 6000,
@@ -73,8 +78,9 @@ export default function LiveScan() {
   return (
     <div className="flex flex-col h-full p-3 gap-3">
       {/* Stats + controls */}
-      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-2 shrink-0">
+      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-2 shrink-0">
         <StatCard testid="stat-obs" label="Observations" value={st.observations ?? 0} color="#06B6D4" />
+        <StatCard testid="stat-frames-rate" label="Trames/s (GSMTAP)" value={cap?.rate_5s ?? 0} color="#8B5CF6" />
         <StatCard testid="stat-cells" label="Cellules" value={summary?.cells_total ?? 0} />
         <StatCard testid="stat-active" label="Actives" value={summary?.cells_active ?? 0} color="#10B981" />
         <StatCard testid="stat-lost" label="Perdues" value={summary?.cells_lost ?? 0} color="#EF4444" />
@@ -102,6 +108,7 @@ export default function LiveScan() {
 
         <span className="text-[11px] text-muted-foreground mono">
           RTL-SDR réel · {active.hardware} · {active.bands?.join(", ")}
+          {cap?.ingest?.enabled ? ` · GSMTAP live → cellules (${cap.ingest.ingested})` : ""}
           {xtrixConnected ? " · S XTRIX ✓" : ""}
           {autoOn ? ` · auto ${autosync?.count ?? 0}` : ""}
         </span>
@@ -110,7 +117,8 @@ export default function LiveScan() {
       {/* Console + Timeline */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-3 flex-1 min-h-0">
         <div className="lg:col-span-2 border border-border bg-surface rounded-sm overflow-hidden min-h-0">
-          <LiveConsole observations={obs} running={running}
+          <LiveConsole observations={obs} running={running || !!cap?.ingest?.enabled}
+            source={cap?.ingest?.enabled ? "Ingestion GSMTAP active — en attente de trames SI3 (BCCH)…" : undefined}
             onClear={obs.length ? () => clearM.mutate() : undefined} />
         </div>
         <div className="border border-border bg-surface rounded-sm overflow-hidden min-h-0">

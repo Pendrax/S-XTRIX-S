@@ -406,10 +406,13 @@ async def livemon_start(session_id: str, body: dict = Body(default={})):
     if not livemon_binary():
         raise HTTPException(400, "grgsm_livemon introuvable (gr-gsm non installé)")
     try:
-        return await livemon.start(session_id, arfcn=body.get("arfcn"),
-                                   freq_mhz=body.get("freq_mhz"), gain=body.get("gain"))
+        st = await livemon.start(session_id, arfcn=body.get("arfcn"),
+                                 freq_mhz=body.get("freq_mhz"), gain=body.get("gain"))
     except Exception as e:
         raise HTTPException(400, str(e))
+    # Real frames are useless if they stay in the buffer: feed them to the session.
+    gsmtap_capture.set_ingest(session_id)
+    return st
 
 
 @api.post("/sessions/{session_id}/livemon/stop")
@@ -433,6 +436,19 @@ async def capture_frames(since: int = 0, limit: int = 500):
 async def capture_frames_clear():
     gsmtap_capture.clear()
     return {"ok": True}
+
+
+@api.post("/capture/ingest")
+async def capture_ingest(body: dict = Body(default={})):
+    """Turn the real GSMTAP frames (SI3) into observations/cells for a session."""
+    enabled = bool(body.get("enabled", True))
+    sid = body.get("session_id")
+    if enabled:
+        if not sid:
+            raise HTTPException(400, "session_id requis pour activer l'ingestion")
+        if not await db.sessions.find_one({"id": sid}, {"_id": 0}):
+            raise HTTPException(404, "Session introuvable")
+    return gsmtap_capture.set_ingest(sid if enabled else None)
 
 
 # ---------------- Radio diagnostics (raw local command output) ----------------
