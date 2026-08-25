@@ -59,13 +59,43 @@ if command -v node >/dev/null 2>&1 && ! command -v yarn >/dev/null 2>&1; then
   sudo corepack enable 2>/dev/null || corepack enable 2>/dev/null || sudo npm install -g yarn 2>/dev/null || warn "Installez Yarn manuellement (sudo npm i -g yarn)."
 fi
 
-# ─── 4. Backend : venv + dépendances Python ──────────────────────────────────
+# ─── 4. Backend : venv + dépendances Python (Python 3.9+ requis) ─────────────
 info "Configuration du backend (environnement virtuel Python)…"
 cd "$BACKEND"
-python3 -m venv .venv
+
+# numpy/pandas/pyjwt exigent Python >= 3.9 → trouver le meilleur interpréteur
+PYBIN=""
+for c in python3.12 python3.11 python3.10 python3.9; do
+  if command -v "$c" >/dev/null 2>&1; then PYBIN="$c"; break; fi
+done
+if [ -z "$PYBIN" ] && command -v python3 >/dev/null 2>&1 \
+   && python3 -c 'import sys; sys.exit(0 if sys.version_info[:2] >= (3,9) else 1)' 2>/dev/null; then
+  PYBIN="python3"
+fi
+# Aucun Python 3.9+ dispo : installer Python 3.11 via deadsnakes (apt)
+if [ -z "$PYBIN" ]; then
+  if command -v apt-get >/dev/null 2>&1; then
+    info "Python 3.9+ introuvable — installation de Python 3.11 (deadsnakes)…"
+    sudo apt-get install -y software-properties-common
+    sudo add-apt-repository -y ppa:deadsnakes/ppa
+    sudo apt-get update
+    sudo apt-get install -y python3.11 python3.11-venv python3.11-dev
+    PYBIN="python3.11"
+  else
+    die "Python 3.9+ requis (numpy/pandas/pyjwt). Installez Python 3.11 puis relancez."
+  fi
+fi
+# S'assurer que le module venv est disponible pour cet interpréteur
+if ! "$PYBIN" -m venv --help >/dev/null 2>&1; then
+  command -v apt-get >/dev/null 2>&1 && { sudo apt-get install -y "${PYBIN}-venv" 2>/dev/null || sudo apt-get install -y python3-venv; }
+fi
+ok "Interpréteur backend : $("$PYBIN" --version 2>&1)"
+
+rm -rf .venv
+"$PYBIN" -m venv .venv
 # shellcheck disable=SC1091
 source .venv/bin/activate
-pip install --upgrade pip >/dev/null
+pip install --upgrade pip setuptools wheel >/dev/null
 pip install -r requirements.txt
 ok "Dépendances backend installées."
 
