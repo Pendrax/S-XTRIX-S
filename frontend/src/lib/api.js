@@ -94,6 +94,9 @@ export const api = {
   decodeFileStart: (id, payload) => client.post(`/sessions/${id}/decode/start`, payload).then((r) => r.data),
   decodeFileStop: (id) => client.post(`/sessions/${id}/decode/stop`).then((r) => r.data),
   decodeFileStatus: (id) => client.get(`/sessions/${id}/decode/status`).then((r) => r.data),
+  captureStart: (payload) => client.post("/decode/capture/start", payload).then((r) => r.data),
+  captureStop: () => client.post("/decode/capture/stop").then((r) => r.data),
+  captureStatus: () => client.get("/decode/capture/status").then((r) => r.data),
 
   captureFrames: (since = 0) => client.get("/capture/frames", { params: { since } }).then((r) => r.data),
   clearCaptureFrames: () => client.post("/capture/frames/clear").then((r) => r.data),

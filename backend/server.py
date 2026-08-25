@@ -26,6 +26,7 @@ from sdcch import sdcch
 from sweeper import sweeper
 import grgsm_decode
 from grgsm_decode import decoder
+from iq_capture import iq_capture
 from version import APP_VERSION, BUILD_DATE, FEATURES
 from capture import capture as gsmtap_capture
 from gsm_decoder import arfcn_band, arfcn_freq_dl
@@ -659,6 +660,31 @@ async def decode_stop(session_id: str):
 @api.get("/sessions/{session_id}/decode/status")
 async def decode_status(session_id: str):
     return decoder.status()
+
+
+# ---------------- IQ capture → .cfile (RTL-SDR recording for the decoder) --------
+@api.post("/decode/capture/start")
+async def decode_capture_start(body: dict = Body(default={})):
+    try:
+        return await iq_capture.start(
+            arfcn=body.get("arfcn"),
+            freq_mhz=body.get("freq_mhz"),
+            seconds=body.get("seconds", 20),
+            samp_rate=body.get("samp_rate", 1000000),
+            gain=body.get("gain"),
+            name=body.get("name"))
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@api.post("/decode/capture/stop")
+async def decode_capture_stop():
+    return await iq_capture.stop()
+
+
+@api.get("/decode/capture/status")
+async def decode_capture_status():
+    return iq_capture.status()
 
 
 @api.post("/capture/ingest")

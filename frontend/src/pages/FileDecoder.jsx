@@ -10,11 +10,168 @@ import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { UploadSimple, Play, Stop, Trash, ArrowsClockwise, FileAudio, DownloadSimple, LockKey } from "@phosphor-icons/react";
+import { UploadSimple, Play, Stop, Trash, ArrowsClockwise, FileAudio, DownloadSimple, LockKey, Waveform, RadioButton } from "@phosphor-icons/react";
 import { toast } from "sonner";
 
 const CHUNK = 4 * 1024 * 1024;
 const KIND_LABEL = { cfile: "cfile", bursts: "bursts", raw: "I/Q brut" };
+const DURATIONS = [10, 20, 30, 60];
+
+function CfileCapture({ tools, onDone }) {
+  const [arfcn, setArfcn] = useState("");
+  const [freq, setFreq] = useState("");
+  const [seconds, setSeconds] = useState("20");
+  const [sampRate, setSampRate] = useState("1000000");
+  const [gain, setGain] = useState("");
+  const [name, setName] = useState("");
+  const [autoDecode, setAutoDecode] = useState(false);
+  const lastDone = useRef(null);
+
+  const { data: st } = useQuery({
+    queryKey: ["capture-status"], queryFn: api.captureStatus, refetchInterval: 1000,
+  });
+
+  const startM = useMutation({
+    mutationFn: () => api.captureStart({
+      arfcn: arfcn === "" ? undefined : Number(arfcn),
+      freq_mhz: arfcn === "" && freq !== "" ? parseFloat(freq.replace(",", ".")) : undefined,
+      seconds: Number(seconds) || 20,
+      samp_rate: Number(sampRate) || 1000000,
+      gain: gain.trim() || undefined,
+      name: name.trim() || undefined,
+    }),
+    onSuccess: () => { lastDone.current = null; toast.success("Enregistrement lancé"); },
+    onError: (e) => toast.error(e?.response?.data?.detail || "Enregistrement impossible"),
+  });
+  const stopM = useMutation({ mutationFn: api.captureStop, onSuccess: () => toast.info("Enregistrement arrêté") });
+
+  useEffect(() => {
+    if (st?.phase === "done" && st.filename && lastDone.current !== st.filename) {
+      lastDone.current = st.filename;
+      toast.success(`Capture enregistrée : ${st.filename}`);
+      onDone?.(st.filename, autoDecode);
+    }
+  }, [st?.phase, st?.filename]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const running = !!st?.running;
+  const freqHit = freq.trim() && !arfcn ? freqToArfcn(freq.replace(",", ".")) : null;
+  const rate = Number(sampRate) || 1000000;
+  const secs = Math.max(5, Math.min(120, Number(seconds) || 0));
+  const estMb = Math.round((rate * secs * 8) / 1e6);
+
+  return (
+    <div className="p-3 border-b border-border space-y-2" data-testid="cfile-capture">
+      <div className="flex items-center gap-1.5">
+        <RadioButton size={13} className="text-signal-alert" />
+        <span className="text-[10px] font-semibold uppercase tracking-wide flex-1">Enregistrer une capture (.cfile)</span>
+      </div>
+      {!tools?.rtl_sdr && (
+        <p className="text-[10px] mono text-signal-alert" data-testid="capture-unavailable">
+          rtl_sdr introuvable — disponible en local (RTL-SDR)
+        </p>
+      )}
+      <div className="flex gap-2">
+        <div className="flex-1">
+          <label className="text-[9px] uppercase tracking-wider text-muted-foreground">ARFCN</label>
+          <Input data-testid="capture-arfcn" value={arfcn} disabled={running}
+            onChange={(e) => { setArfcn(e.target.value); if (e.target.value) setFreq(""); }}
+            placeholder="44" className="h-7 rounded-sm text-xs mono mt-0.5" />
+        </div>
+        <div className="flex-1">
+          <label className="text-[9px] uppercase tracking-wider text-muted-foreground">ou MHz</label>
+          <Input data-testid="capture-freq" value={freq} disabled={running}
+            onChange={(e) => { setFreq(e.target.value); if (e.target.value) setArfcn(""); }}
+            placeholder="943.8" className="h-7 rounded-sm text-xs mono mt-0.5" />
+        </div>
+      </div>
+      <div className="mono text-[9px] min-h-[12px]" data-testid="capture-freq-hint">
+        {arfcn.trim() ? (
+          arfcnToFreq(arfcn)
+            ? <span className="text-muted-foreground">ARFCN {parseInt(arfcn)} ↔ {arfcnToFreq(arfcn)} MHz · {arfcnBand(arfcn)}</span>
+            : <span className="text-signal-warning">ARFCN {arfcn} hors plage GSM</span>
+        ) : freqHit ? (
+          <span className="text-signal-active">{parseFloat(freq)} MHz ↔ ARFCN {freqHit.arfcn} · {freqHit.band}</span>
+        ) : freq.trim() ? (
+          <span className="text-muted-foreground">fréquence libre : capturée telle quelle</span>
+        ) : <span className="text-muted-foreground">ARFCN ou fréquence à enregistrer</span>}
+      </div>
+      <div>
+        <label className="text-[9px] uppercase tracking-wider text-muted-foreground">Durée (s)</label>
+        <div className="flex gap-1 mt-0.5">
+          {DURATIONS.map((d) => (
+            <button key={d} data-testid={`capture-dur-${d}`} disabled={running}
+              onClick={() => setSeconds(String(d))}
+              className={`flex-1 h-7 rounded-sm text-[11px] mono border transition-colors ${String(d) === seconds
+                ? "border-primary bg-primary/15 text-primary" : "border-border text-muted-foreground hover:bg-white/5"}`}>
+              {d}
+            </button>
+          ))}
+          <Input data-testid="capture-seconds" value={seconds} disabled={running}
+            onChange={(e) => setSeconds(e.target.value)}
+            className="h-7 w-14 rounded-sm text-xs mono" placeholder="≤120" />
+        </div>
+      </div>
+      <div className="flex gap-2">
+        <div className="flex-1">
+          <label className="text-[9px] uppercase tracking-wider text-muted-foreground">Samp. rate</label>
+          <Input data-testid="capture-samprate" value={sampRate} disabled={running}
+            onChange={(e) => setSampRate(e.target.value)} className="h-7 rounded-sm text-xs mono mt-0.5" />
+        </div>
+        <div className="w-20">
+          <label className="text-[9px] uppercase tracking-wider text-muted-foreground">Gain</label>
+          <Input data-testid="capture-gain" value={gain} disabled={running}
+            onChange={(e) => setGain(e.target.value)} placeholder="auto" className="h-7 rounded-sm text-xs mono mt-0.5" />
+        </div>
+      </div>
+      <div>
+        <label className="text-[9px] uppercase tracking-wider text-muted-foreground">Nom (optionnel)</label>
+        <Input data-testid="capture-name" value={name} disabled={running}
+          onChange={(e) => setName(e.target.value)} placeholder="auto : capture_arfcnX_horodatage"
+          className="h-7 rounded-sm text-xs mono mt-0.5" />
+      </div>
+      <label className="flex items-center gap-2 text-[10px] text-muted-foreground cursor-pointer">
+        <Switch checked={autoDecode} onCheckedChange={setAutoDecode} disabled={running} data-testid="capture-auto-decode" />
+        Décoder automatiquement après l'enregistrement
+      </label>
+      <p className="text-[9px] mono text-signal-warning" data-testid="capture-est">
+        ≈ {estMb} Mo pour {secs} s à {rate.toLocaleString("fr-FR")} éch/s
+      </p>
+      {running ? (
+        <Button data-testid="capture-stop-btn" size="sm" variant="outline" onClick={() => stopM.mutate()}
+          className="w-full h-8 gap-1.5 rounded-sm text-xs border-signal-alert text-signal-alert">
+          <Stop size={13} /> Arrêter
+        </Button>
+      ) : (
+        <Button data-testid="capture-start-btn" size="sm" onClick={() => startM.mutate()}
+          disabled={startM.isPending || !tools?.rtl_sdr || (!arfcn.trim() && !freq.trim())}
+          className="w-full h-8 gap-1.5 rounded-sm text-xs">
+          <Waveform size={13} /> Enregistrer
+        </Button>
+      )}
+      {st && st.phase !== "idle" && (
+        <div className="border border-border rounded-sm p-2 space-y-1" data-testid="capture-status">
+          <div className="flex items-center gap-2">
+            <span className={`text-[9px] mono px-1.5 py-0.5 rounded-sm border ${running
+              ? "border-signal-active/40 text-signal-active" : "border-border text-muted-foreground"}`}>
+              {st.phase}
+            </span>
+            {st.filename && <span className="mono text-[9px] truncate flex-1">{st.filename}</span>}
+          </div>
+          {st.progress != null && (
+            <div className="h-1 bg-surface-elevated rounded-sm overflow-hidden">
+              <div className="h-full bg-signal-active transition-all" style={{ width: `${Math.round(st.progress * 100)}%` }} />
+            </div>
+          )}
+          {st.error && <div className="text-[10px] text-signal-alert" data-testid="capture-error">{st.error}</div>}
+          <pre className="mono text-[9px] leading-snug text-muted-foreground whitespace-pre-wrap break-all max-h-24 overflow-auto">
+            {(st.log || []).slice(-6).join("\n")}
+          </pre>
+        </div>
+      )}
+    </div>
+  );
+}
+
 
 function FileRow({ f, selected, onSelect, onDelete }) {
   return (
@@ -72,8 +229,8 @@ export default function FileDecoder() {
   });
 
   const startM = useMutation({
-    mutationFn: () => api.decodeFileStart(id, {
-      file, mode,
+    mutationFn: (overrideFile) => api.decodeFileStart(id, {
+      file: overrideFile || file, mode,
       timeslots: slots.split(/[^0-9]+/).filter((s) => s !== "").map(Number),
       subslot: subslot === "" ? undefined : Number(subslot),
       arfcn: arfcn === "" ? undefined : Number(arfcn),
@@ -124,6 +281,15 @@ export default function FileDecoder() {
     if (logRef.current) logRef.current.scrollTop = logRef.current.scrollHeight;
   }, [st?.log?.length]);
 
+  const onCaptured = (filename, autoDecode) => {
+    setFile(filename);
+    qc.invalidateQueries({ queryKey: ["decode-files"] });
+    if (autoDecode) {
+      if (!tools?.grgsm_decode) { toast.error("grgsm_decode introuvable — décodage auto impossible"); return; }
+      startM.mutate(filename);
+    }
+  };
+
   if (!active) return <EmptyState />;
 
   const running = !!st?.running;
@@ -161,6 +327,7 @@ export default function FileDecoder() {
             cfile, bursts ou I/Q brut <span className="mono">rtl_sdr</span> (converti automatiquement).
           </p>
         </div>
+        <CfileCapture tools={tools} onDone={onCaptured} />
         <ScrollArea className="flex-1">
           <div className="p-2 space-y-1" data-testid="decode-file-list">
             {list.length === 0 && (
