@@ -68,9 +68,18 @@ fi
 SRC_VER="$(grep -oP 'APP_VERSION\s*=\s*"\K[^"]+' backend/version.py 2>/dev/null || echo '?')"
 info "Version du code source : ${SRC_VER}"
 
-# 3) Reconstruction complète (sans cache) puis redémarrage
-info "Reconstruction des images (sans cache) — peut prendre 10-20 min si gr-gsm est recompilé…"
-$DC build --no-cache frontend backend
+# 3) Reconstruction des images puis redémarrage.
+#    Par défaut le cache Docker est conservé : les couches lourdes (GNU Radio +
+#    compilation de gr-gsm) sont réutilisées et seul le code applicatif est
+#    recopié → mise à jour en quelques dizaines de secondes.
+#    `./update.sh --full` force une reconstruction complète (--no-cache).
+if [ "${1:-}" = "--full" ]; then
+  info "Reconstruction COMPLÈTE sans cache — 10 à 20 min (gr-gsm recompilé)…"
+  $DC build --no-cache frontend backend
+else
+  info "Reconstruction des images (cache Docker conservé, quelques secondes)…"
+  $DC build frontend backend
+fi
 info "Redémarrage de la stack…"
 $DC up -d
 
@@ -87,6 +96,7 @@ if [ "${API_VER:-}" = "$SRC_VER" ]; then
   ok "À jour : API v${API_VER} = code source v${SRC_VER}"
 else
   warn "API v${API_VER:-injoignable} ≠ code source v${SRC_VER} — consultez : $DC logs -f backend"
+  echo  "   Si l'écart persiste, forcez une reconstruction complète : ./update.sh --full"
 fi
 echo -e "\033[1;36m  Frontend :\033[0m http://localhost:3000   (faites Ctrl+Shift+R pour vider le cache du navigateur)"
 echo -e "\033[1;36m  Version  :\033[0m badge en haut à droite de l'interface"

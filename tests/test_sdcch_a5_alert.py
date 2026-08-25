@@ -48,6 +48,25 @@ check("interpréteur système", argv[0].endswith("python3") and "/venv" not in a
 argv2, info2 = prepare("/bin/ls")
 check("binaire non-python ignoré", info2.get("patched") is False and argv2 == ["/bin/ls"], "")
 
+# gr-gsm récent : le port vient de l'option --serverport (variable, pas de littéral)
+sample2 = "/tmp/fake_grgsm_livemon_optvar"
+with open(sample2, "w") as f:
+    f.write("#!/usr/bin/env python3\n"
+            "from gnuradio import blocks\n"
+            "def argument_parser():\n"
+            "    parser.add_argument('--serverport', dest='serverport', type=str, default='4729')\n"
+            "class top:\n"
+            "    def build(self, serverport):\n"
+            "        self.blocks_socket_pdu_0_0 = blocks.socket_pdu('UDP_SERVER', '127.0.0.1', serverport, 10000, False)\n"
+            "        self.blocks_socket_pdu_0_1 = blocks.socket_pdu('UDP_CLIENT', '127.0.0.1', '4729', 10000, False)\n")
+os.chmod(sample2, 0o755)
+argv3, info3 = prepare(sample2)
+check("option --serverport utilisée", info3.get("method") == "serverport-arg",
+      str(info3.get("method")))
+check("argv contient --serverport 4739",
+      argv3 == [sample2, "--serverport", str(DUMMY_PORT)], " ".join(argv3))
+check("aucune copie de script inutile", "path" not in info3, str(info3.get("path")))
+
 # ---------- 2. endpoints SDCCH ----------
 print("\n2) Endpoints capture SDCCH")
 s = requests.post(f"{API}/sessions", json={"name": "TEST SDCCH A5"}).json()

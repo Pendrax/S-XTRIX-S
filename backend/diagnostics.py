@@ -214,13 +214,15 @@ async def radio_report() -> dict:
                     ("port occupé sans correctif possible" if holders else "port libre")),
         "raw": ("grgsm_livemon/grgsm_decode ouvrent eux aussi un serveur UDP sur 4729 "
                 "(sans SO_REUSEADDR) : si un autre processus écoute ce port, ils s'arrêtent "
-                "immédiatement sur « Address already in use ». L'application lance donc une "
-                "copie corrigée du script.\n\n"
+                "immédiatement sur « Address already in use ». L'application déplace donc ce "
+                "port (option --serverport si le script l'expose, sinon copie corrigée).\n\n"
                 f"binaire livemon : {livemon_bin or 'introuvable'}\n"
                 f"correctif appliqué : {patch.get('patched')} "
-                f"(UDP_SERVER → {patch.get('udp_server_port')})\n"
+                f"(méthode {patch.get('method', '—')}, UDP_SERVER → {patch.get('udp_server_port')})\n"
+                f"port lu dans le script : {patch.get('udp_server_expr', '—')}\n"
                 f"copie exécutée : {patch.get('path', '—')}\n"
-                f"interpréteur : {patch.get('interpreter', '—')}\n\n"
+                f"interpréteur : {patch.get('interpreter', '—')}\n"
+                f"erreur correctif : {patch.get('error', '—')}\n\n"
                 f"sockets UDP liées au port 4729 (/proc/net/udp) : {holders or 'aucune'}"),
     })
     if livemon_bin and not patch.get("patched"):

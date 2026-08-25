@@ -4,8 +4,8 @@ Bump APP_VERSION whenever a user-visible feature lands, and keep
 frontend/src/lib/version.js in sync: the UI compares both and warns when a
 Docker image was not rebuilt (the React bundle is baked at image build time).
 """
-APP_VERSION = "1.6.0"
-BUILD_DATE = "2026-06-25"
+APP_VERSION = "1.6.1"
+BUILD_DATE = "2026-06-26"
 
 FEATURES = [
     "diagnostic radio (rtl_test / lsusb / gr-gsm)",
@@ -14,5 +14,5 @@ FEATURES = [
     "décodage SI1/SI2/SI2bis/SI2ter/SI3/SI4 (voisins BA list)",
     "capture SDCCH + chiffrement A5 réel",
     "alerte immédiate A5/0",
-    "correctif port GSMTAP 4729 (gr-gsm)",
+    "correctif port GSMTAP 4729 (gr-gsm) via --serverport",
 ]
