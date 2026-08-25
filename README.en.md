@@ -1,8 +1,8 @@
 <div align="center">
 
-<img src="https://static.prod-images.emergentagent.com/jobs/884e4df3-264f-4c92-9d9f-2752ab90e1a3/images/7743b1740719e8b9a110727c55b88ce5246818fd691b863232e14d1bfdf62e5a.jpeg" alt="SDR Passive Recon" width="100%" />
+<img src="https://static.prod-images.emergentagent.com/jobs/884e4df3-264f-4c92-9d9f-2752ab90e1a3/images/7743b1740719e8b9a110727c55b88ce5246818fd691b863232e14d1bfdf62e5a.jpeg" alt="S XTRIX S PASSIF" width="100%" />
 
-# 📡 SDR Passive Recon
+# 📡 S XTRIX S PASSIF
 
 ### Passive radio-cell mapping & analysis · Rogue BTS / IMSI-catcher detector
 
@@ -24,7 +24,7 @@
 
 ## 🛰️ What is it?
 
-**SDR Passive Recon** is a **local** app that *passively* listens to the radio cells around you, **maps them in real time** and spots **fake base stations** (Rogue BTS / IMSI-catchers) with a threat-scoring engine.
+**S XTRIX S PASSIF** is a **local** app that *passively* listens to the radio cells around you, **maps them in real time** and spots **fake base stations** (Rogue BTS / IMSI-catchers) with a threat-scoring engine.
 
 Everything comes from your own hardware: an **RTL-SDR dongle** + `gr-gsm` demodulate the GSM broadcast channel, the app decodes the **real GSMTAP frames** (SI1/SI2/SI3/SI4), derives the cells, their **neighbours** and their **A5 ciphering**, and alerts you the moment something looks wrong.
 

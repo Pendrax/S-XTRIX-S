@@ -269,3 +269,6 @@ Demande utilisateur : « mets à jour le readme et aussi le readme install pour 
 - **`DOCKER.md`** : liste des fonctionnalités alignée (5 sources de balayage, fréquence manuelle, carte du balayage en direct).
 - Vérifié : tous les liens locaux des 4 documents pointent vers des fichiers existants ; aucune modification de code (pas de test applicatif nécessaire).
 
+## Documentation — 2026-06 (itération 32) : renommage du produit dans la doc
+Demande utilisateur : « LE TITRE : S XTRIX S PASSIF pour le readme ». Titre remplacé partout dans la documentation (`README.md`, `README.en.md`, `INSTALL.md`, `DOCKER.md`) : « SDR Passive Recon » → **« S XTRIX S PASSIF »** (H1, texte alternatif de l'image, phrase d'accroche, titres des guides). Le nom du dossier de clonage (`sdr-passive-recon`) est volontairement conservé pour ne pas casser les chemins locaux de l'utilisateur. L'interface (barre de navigation, titre de l'onglet) n'a PAS été renommée — proposé à l'utilisateur, en attente de sa réponse.
+

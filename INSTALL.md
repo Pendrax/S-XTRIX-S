@@ -1,4 +1,4 @@
-# 🛠️ Installation — SDR Passive Recon
+# 🛠️ Installation — S XTRIX S PASSIF
 
 Guide d'installation **locale** (Ubuntu/Debian) pour utiliser l'application avec un **vrai RTL-SDR** branché en USB.
 

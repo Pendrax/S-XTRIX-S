@@ -1,4 +1,4 @@
-# 🐳 Déploiement Docker — SDR Passive Recon
+# 🐳 Déploiement Docker — S XTRIX S PASSIF
 
 Stack **prête à l'emploi** : MongoDB + backend (FastAPI + radio) + frontend (React), avec la clé **RTL-SDR** accessible en USB. Objectif : *« juste à brancher l'USB »*.
 

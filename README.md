@@ -1,8 +1,8 @@
 <div align="center">
 
-<img src="https://static.prod-images.emergentagent.com/jobs/884e4df3-264f-4c92-9d9f-2752ab90e1a3/images/7743b1740719e8b9a110727c55b88ce5246818fd691b863232e14d1bfdf62e5a.jpeg" alt="SDR Passive Recon" width="100%" />
+<img src="https://static.prod-images.emergentagent.com/jobs/884e4df3-264f-4c92-9d9f-2752ab90e1a3/images/7743b1740719e8b9a110727c55b88ce5246818fd691b863232e14d1bfdf62e5a.jpeg" alt="S XTRIX S PASSIF" width="100%" />
 
-# 📡 SDR Passive Recon
+# 📡 S XTRIX S PASSIF
 
 ### Cartographie & analyse passive de cellules radio · Détecteur de Rogue BTS / IMSI-catchers
 
@@ -24,7 +24,7 @@
 
 ## 🛰️ C'est quoi ?
 
-**SDR Passive Recon** est une application **locale** qui écoute *passivement* les cellules radio autour de vous, les **cartographie en temps réel** et repère les **fausses antennes** (Rogue BTS / IMSI-catchers) grâce à un moteur de notation de menaces.
+**S XTRIX S PASSIF** est une application **locale** qui écoute *passivement* les cellules radio autour de vous, les **cartographie en temps réel** et repère les **fausses antennes** (Rogue BTS / IMSI-catchers) grâce à un moteur de notation de menaces.
 
 Tout part de votre matériel : une **clé RTL-SDR** + `gr-gsm` démodulent le canal de diffusion GSM, l'application décode les **trames GSMTAP réelles** (SI1/SI2/SI3/SI4), en déduit les cellules, leurs **voisins** et leur **chiffrement A5**, et vous alerte immédiatement en cas d'anomalie.
 
