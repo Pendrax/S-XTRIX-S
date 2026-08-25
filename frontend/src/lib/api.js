@@ -76,6 +76,9 @@ export const api = {
 
   communityMap: () => client.get("/community/map").then((r) => r.data),
 
+  captureFrames: (since = 0) => client.get("/capture/frames", { params: { since } }).then((r) => r.data),
+  clearCaptureFrames: () => client.post("/capture/frames/clear").then((r) => r.data),
+
   xtrixStatus: () => client.get("/xtrix/status").then((r) => r.data),
   xtrixConnect: (payload) => client.post("/xtrix/config", payload).then((r) => r.data),
   xtrixDisconnect: () => client.delete("/xtrix/config").then((r) => r.data),

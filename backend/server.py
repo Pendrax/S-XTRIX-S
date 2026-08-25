@@ -20,6 +20,7 @@ from importers import parse_content
 from pcap import write_pcap, build_gsmtap, _wrap_udp_ip_eth, GSMTAP_PORT
 from gsm_decoder import decode_gsmtap, transcribe_cell, transcript_line, cell_transcript_text
 from livemon import livemon, livemon_binary
+from capture import capture as gsmtap_capture
 from gsm_decoder import arfcn_band, arfcn_freq_dl
 import integrity as crypto
 import threat as threatmod
@@ -495,6 +496,18 @@ async def livemon_status(session_id: str):
     return livemon.status(session_id)
 
 
+# ---------------- Live GSMTAP frames (captured from UDP 4729, shown in the UI) ----------------
+@api.get("/capture/frames")
+async def capture_frames(since: int = 0, limit: int = 500):
+    return gsmtap_capture.frames(since=since, limit=limit)
+
+
+@api.post("/capture/frames/clear")
+async def capture_frames_clear():
+    gsmtap_capture.clear()
+    return {"ok": True}
+
+
 # ---------------- Spectrum / frequency rendering (real-time) ----------------
 @api.get("/sessions/{session_id}/spectrum")
 async def spectrum(session_id: str, window: int = 500):
@@ -726,6 +739,10 @@ async def resume_realtime_sync():
         await xtrix.resume_on_startup()
     except Exception as e:
         logger.warning("Reprise auto-sync S XTRIX impossible: %s", e)
+    try:
+        await gsmtap_capture.start()
+    except Exception as e:
+        logger.warning("Capture GSMTAP (UDP 4729) indisponible: %s", e)
 
 
 @app.on_event("shutdown")

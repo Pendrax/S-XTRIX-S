@@ -7,7 +7,7 @@ import { fmtBytes, copyToClipboard } from "@/lib/format";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { Broadcast, WifiSlash, CellTower, FileArrowDown, DownloadSimple, ShieldCheck, Copy, Play, Stop } from "@phosphor-icons/react";
+import { Broadcast, WifiSlash, CellTower, FileArrowDown, DownloadSimple, ShieldCheck, Copy, Play, Stop, ListDashes, Trash } from "@phosphor-icons/react";
 import { toast } from "sonner";
 
 function Card({ title, icon: Icon, badge, badgeColor, children }) {
@@ -36,6 +36,10 @@ export default function Capture() {
   const { data: liveStatus } = useQuery({ queryKey: ["live", id], queryFn: () => api.liveStatus(id), enabled: !!id, refetchInterval: 2000 });
   const { data: livemon } = useQuery({ queryKey: ["livemon", id], queryFn: () => api.livemonStatus(id), enabled: !!id, refetchInterval: 2000 });
   const { data: artifacts = [] } = useQuery({ queryKey: ["artifacts", id], queryFn: () => api.artifacts(id), enabled: !!id, refetchInterval: 5000 });
+
+  const { data: cap } = useQuery({ queryKey: ["capture-frames"], queryFn: () => api.captureFrames(0), refetchInterval: 1200 });
+  const frames = cap?.frames || [];
+  const clearM = useMutation({ mutationFn: () => api.clearCaptureFrames(), onSuccess: () => qc.invalidateQueries({ queryKey: ["capture-frames"] }) });
 
   const liveOn = liveStatus?.running;
   const liveM = useMutation({
@@ -72,6 +76,44 @@ export default function Capture() {
 
       <ScrollArea className="flex-1">
         <div className="p-4 grid grid-cols-1 lg:grid-cols-2 gap-4 max-w-6xl">
+          {/* Live GSMTAP frames captured from UDP 4729 */}
+          <div className="lg:col-span-2 border border-border bg-surface rounded-sm flex flex-col" data-testid="live-frames-card">
+            <div className="px-3 py-2 border-b border-border flex items-center gap-2">
+              <ListDashes size={15} className="text-signal-active" />
+              <span className="text-xs font-semibold uppercase tracking-wide">Trames GSMTAP en direct</span>
+              <span className="ml-auto text-[10px] mono" style={{ color: cap?.listening ? "#10B981" : "#71717a" }}>
+                {cap?.listening ? "à l'écoute UDP 4729" : "listener inactif"} · {cap?.total_received ?? 0} reçues
+              </span>
+              <button data-testid="clear-frames" onClick={() => clearM.mutate()} className="text-muted-foreground hover:text-foreground ml-2" title="Vider"><Trash size={13} /></button>
+            </div>
+            <div className="grid grid-cols-[56px_1fr_58px_44px_1.4fr_110px] gap-2 px-3 py-1.5 text-[10px] uppercase tracking-wide text-muted-foreground border-b border-border/60">
+              <span>#</span><span>Canal</span><span>ARFCN</span><span>TS</span><span>Message L3</span><span>PLMN / CID</span>
+            </div>
+            <ScrollArea className="h-[280px]">
+              <div className="divide-y divide-border/40" data-testid="live-frames-list">
+                {frames.length === 0 && (
+                  <div className="text-[11px] text-muted-foreground text-center py-12 px-6 leading-relaxed">
+                    Aucune trame pour l'instant. Lancez <b>grgsm_livemon</b> sur un ARFCN (carte ci-dessous) —
+                    les trames GSMTAP décodées s'afficheront ici <b>en continu</b>.
+                  </div>
+                )}
+                {[...frames].reverse().map((f) => (
+                  <div key={f.seq} data-testid={`frame-${f.seq}`}
+                    className="grid grid-cols-[56px_1fr_58px_44px_1.4fr_110px] gap-2 px-3 py-1 text-[10px] mono hover:bg-white/5">
+                    <span className="text-muted-foreground">{f.seq}</span>
+                    <span className="text-signal-active truncate">{f.channel_type}</span>
+                    <span>{f.arfcn}</span>
+                    <span className="text-muted-foreground">{f.timeslot}</span>
+                    <span className="text-foreground/80 truncate">{f.msg_type || "—"}</span>
+                    <span className="text-muted-foreground truncate">
+                      {f.plmn ? `${f.plmn}${f.cid != null ? " / " + f.cid : ""}` : (f.signal_dbm != null ? `${f.signal_dbm} dBm` : "—")}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </ScrollArea>
+          </div>
+
           {/* Simulated GSMTAP stream */}
           <Card title="Flux live GSMTAP (simulateur)" icon={Broadcast}
             badge={liveOn ? "EN COURS" : "ARRÊTÉ"} badgeColor={liveOn ? "#10B981" : "#71717a"}>
