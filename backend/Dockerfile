@@ -19,7 +19,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
       ca-certificates curl git \
       cmake autoconf libtool pkg-config build-essential \
       gnuradio gnuradio-dev gr-osmosdr \
-      libosmocore-dev libcppunit-dev swig doxygen liblog4cpp5-dev \
+      libosmocore-dev libcppunit-dev swig liblog4cpp5-dev \
       python3-scipy python3-numpy \
       rtl-sdr librtlsdr-dev \
       python3 python3-venv python3-dev python3-pip \
