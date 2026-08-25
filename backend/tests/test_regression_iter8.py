@@ -60,9 +60,10 @@ def test_session_threats(client, session_id):
         assert k in d, f"missing {k}"
 
 
-def test_session_security(client, session_id):
+def test_session_security_removed(client, session_id):
+    # /sessions/{id}/security was removed (security scoring folded into /threats)
     r = client.get(f"{BASE_URL}/api/sessions/{session_id}/security", timeout=30)
-    assert r.status_code == 200, r.text
+    assert r.status_code == 404
 
 
 def test_session_integrity(client, session_id):

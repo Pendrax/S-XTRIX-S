@@ -39,7 +39,9 @@ export function LiveConsole({ observations = [], running, onClear, source }) {
               <span className="text-muted-foreground">{fmtTime(o.timestamp)}</span>
               <span className="text-signal-active">ARFCN {String(o.arfcn).padStart(3, "0")}</span>
               <span className="text-foreground/60">{o.frequency_mhz}MHz</span>
-              <span style={{ color: powerColor(o.power_dbm) }}>{o.power_dbm}dBm</span>
+              <span style={{ color: powerColor(o.power_dbm) }}>
+                {o.power_dbm != null ? `${o.power_dbm}dBm` : "niveau n/o"}
+              </span>
               <span className="text-foreground/50">CID {o.cell_id}</span>
               <span className="text-foreground/50">LAC {o.lac}</span>
               <span style={{ color: operatorColor(o.operator) }}>{o.operator}</span>

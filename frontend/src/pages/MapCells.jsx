@@ -5,7 +5,7 @@ import { useSession } from "@/context/SessionContext";
 import { EmptyState } from "@/components/common";
 import { MapView } from "@/components/MapView";
 import { CellDetailPanel } from "@/components/CellDetailPanel";
-import { operatorColor, confidenceColor } from "@/lib/format";
+import { operatorColor, confidenceColor, fmtDbm } from "@/lib/format";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
@@ -183,7 +183,7 @@ export default function MapCells() {
                 <div className="flex items-center gap-2 mono text-[10px] text-muted-foreground mt-0.5">
                   <span>CID {c.cell_id}</span>
                   <span>A{c.arfcn}</span>
-                  <span>{c.avg_power}dBm</span>
+                  <span>{fmtDbm(c.avg_power)}</span>
                   <span className="ml-auto" style={{ color: confidenceColor(c.confidence) }}>{(c.confidence * 100).toFixed(0)}%</span>
                 </div>
               </button>

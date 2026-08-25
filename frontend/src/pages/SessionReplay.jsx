@@ -4,7 +4,7 @@ import { api } from "@/lib/api";
 import { useSession } from "@/context/SessionContext";
 import { EmptyState } from "@/components/common";
 import { CellDetailPanel } from "@/components/CellDetailPanel";
-import { operatorColor, confidenceColor, powerColor, EVENT_META, fmtDate, fmtTime, fmtBytes } from "@/lib/format";
+import { operatorColor, confidenceColor, powerColor, EVENT_META, fmtDate, fmtTime, fmtBytes, fmtDbm } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -152,8 +152,8 @@ export default function SessionReplay() {
                       <td className="px-3 py-1.5">{c.lac}</td>
                       <td className="px-3 py-1.5 text-signal-active">{c.arfcn}</td>
                       <td className="px-3 py-1.5 text-muted-foreground">{c.frequency_mhz}</td>
-                      <td className="px-3 py-1.5" style={{ color: powerColor(c.avg_power) }}>{c.avg_power}</td>
-                      <td className="px-3 py-1.5 text-muted-foreground">{c.max_power}</td>
+                      <td className="px-3 py-1.5" style={{ color: powerColor(c.avg_power) }}>{fmtDbm(c.avg_power, "")}</td>
+                      <td className="px-3 py-1.5 text-muted-foreground">{fmtDbm(c.max_power, "")}</td>
                       <td className="px-3 py-1.5">{c.observation_count}</td>
                       <td className="px-3 py-1.5" style={{ color: confidenceColor(c.confidence) }}>{(c.confidence * 100).toFixed(0)}%</td>
                       <td className="px-3 py-1.5"><span className={c.status === "active" ? "text-signal-trusted" : "text-signal-alert"}>{c.status}</span></td>

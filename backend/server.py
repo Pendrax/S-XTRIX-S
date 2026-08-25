@@ -222,7 +222,8 @@ async def get_cell(cell_key: str):
 
 @api.get("/cells/{cell_key}/power")
 async def cell_power(cell_key: str, limit: int = 120):
-    docs = await db.observations.find({"cell_key": cell_key}, {"_id": 0, "timestamp": 1, "power_dbm": 1}) \
+    docs = await db.observations.find({"cell_key": cell_key, "power_dbm": {"$ne": None}},
+                                      {"_id": 0, "timestamp": 1, "power_dbm": 1}) \
         .sort("timestamp", -1).to_list(limit)
     return list(reversed(docs))
 
@@ -320,7 +321,7 @@ async def export_pcap(session_id: str):
             ts = datetime.fromisoformat(o["timestamp"]).timestamp()
         except Exception:
             ts = time.time() + i
-        packets.append({"arfcn": o["arfcn"], "power_dbm": o["power_dbm"], "frame_number": i * 51,
+        packets.append({"arfcn": o["arfcn"], "power_dbm": o.get("power_dbm"), "frame_number": i * 51,
                         "mcc": o["mcc"], "mnc": o["mnc"], "lac": o["lac"],
                         "cell_id": o["cell_id"], "ts": ts})
     fname = f"session_{session_id[:8]}_{int(time.time())}.pcap"
@@ -518,15 +519,18 @@ async def spectrum(session_id: str, window: int = 500):
     bins = {}
     for o in obs:
         a = o["arfcn"]
+        pw = o.get("power_dbm")
+        if pw is None:
+            continue  # niveau non observé : jamais remplacé par une valeur inventée
         if a not in bins:
             bins[a] = {"arfcn": a, "frequency_mhz": o.get("frequency_mhz") or arfcn_freq_dl(a),
                        "band": o.get("band") or arfcn_band(a), "operator": o.get("operator", ""),
                        "cell_id": o.get("cell_id"), "lac": o.get("lac"),
-                       "power_dbm": o["power_dbm"], "last_seen": o["timestamp"],
-                       "count": 0, "peak_dbm": o["power_dbm"]}
+                       "power_dbm": pw, "last_seen": o["timestamp"],
+                       "count": 0, "peak_dbm": pw}
         b = bins[a]
         b["count"] += 1
-        b["peak_dbm"] = max(b["peak_dbm"], o["power_dbm"])
+        b["peak_dbm"] = max(b["peak_dbm"], pw)
     out = sorted(bins.values(), key=lambda x: x["frequency_mhz"])
     return {"timestamp": now_iso(), "sample_size": len(obs), "bins": out}
 

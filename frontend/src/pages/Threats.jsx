@@ -4,7 +4,7 @@ import { api } from "@/lib/api";
 import { useSession } from "@/context/SessionContext";
 import { EmptyState } from "@/components/common";
 import { MapView } from "@/components/MapView";
-import { operatorColor, threatColor, THREAT_META, SEVERITY_COLOR, fmtDate } from "@/lib/format";
+import { operatorColor, threatColor, THREAT_META, SEVERITY_COLOR, fmtDate, fmtDbm } from "@/lib/format";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
@@ -42,7 +42,7 @@ function ThreatCard({ t, open, onToggle }) {
             <CaretDown size={13} className={`transition-transform text-muted-foreground ${open ? "" : "-rotate-90"}`} />
           </div>
           <div className="mono text-[10px] text-muted-foreground mt-1">
-            CID {t.cell_id} · LAC {t.lac} · ARFCN {t.arfcn} · {t.max_power} dBm · {t.ciphering}
+            CID {t.cell_id} · LAC {t.lac} · ARFCN {t.arfcn} · {fmtDbm(t.max_power)} · {t.ciphering || "chiffrement n/o"}
           </div>
           {/* score bar */}
           <div className="h-1 bg-background rounded-full overflow-hidden mt-1.5">

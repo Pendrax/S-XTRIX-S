@@ -49,6 +49,13 @@ class CaptureListener:
         self._si = {}
         self._alerts = deque(maxlen=25)
         self._cipher_frames = 0
+        self._tasks = set()
+
+    def _spawn(self, coro):
+        """Keep a strong reference: bare create_task() results can be GC'd."""
+        task = asyncio.create_task(coro)
+        self._tasks.add(task)
+        task.add_done_callback(self._tasks.discard)
 
     # ---------- ingestion control ----------
     def set_ingest(self, session_id):
@@ -119,7 +126,7 @@ class CaptureListener:
         self._alerts.append(alert)
         sid = self._ingest_session
         if sid:
-            asyncio.create_task(self._emit_a5_event(sid, e, alert))
+            self._spawn(self._emit_a5_event(sid, e, alert))
 
     async def _emit_a5_event(self, sid: str, e: dict, alert: dict):
         try:
@@ -203,7 +210,7 @@ class CaptureListener:
             "payload_hex": (d.get("payload_hex") or "")[:48],
         })
         if self._ingest_session and lai and l3.get("cell_identity") is not None:
-            asyncio.create_task(self._store(d, l3, lai))
+            self._spawn(self._store(d, l3, lai))
 
     async def _store(self, d: dict, l3: dict, lai: dict):
         sid = self._ingest_session
@@ -219,10 +226,14 @@ class CaptureListener:
             point = await latest_point(sid)
             arfcn = d["arfcn"]
             si = self._si.get(arfcn) or {}
+            sig = d.get("signal_dbm")
+            # GSMTAP signal level: 0 / implausible = "not reported" → stays null,
+            # never fabricated (it would also skew the power-weighted estimate).
+            power = float(sig) if isinstance(sig, int) and -150 <= sig <= -1 else None
             o = {
                 "arfcn": arfcn, "mcc": lai["mcc"], "mnc": lai["mnc"],
                 "lac": lai["lac"], "cell_id": l3["cell_identity"],
-                "power_dbm": float(d.get("signal_dbm") or 0),
+                "power_dbm": power,
                 "frequency_mhz": d.get("freq_dl_mhz") or 0.0,
                 "operator": operator_name(lai["mcc"], lai["mnc"]),
                 "band": d.get("band") or "",

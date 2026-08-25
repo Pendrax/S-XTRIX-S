@@ -69,6 +69,7 @@ async def ingest_observation(session_id: str, o: dict, point: Optional[dict] = N
     o = {**o, "cell_key": ckey}
     if point:
         o["point_id"] = point.get("id")
+    p = o.get("power_dbm")  # may be None: level not reported by the source
     obs = Observation(session_id=session_id, **{k: v for k, v in o.items()
                                                  if k in Observation.model_fields})
     await db.observations.insert_one(obs.model_dump())
@@ -82,28 +83,35 @@ async def ingest_observation(session_id: str, o: dict, point: Optional[dict] = N
                     lac=o["lac"], cell_id=o["cell_id"], arfcn=o["arfcn"],
                     frequency_mhz=o["frequency_mhz"], operator=o.get("operator", ""),
                     band=o.get("band", ""), observation_count=1,
-                    avg_power=o["power_dbm"], max_power=o["power_dbm"],
-                    min_power=o["power_dbm"], enrichment=enrichment)
+                    avg_power=p, max_power=p, min_power=p,
+                    power_samples=1 if p is not None else 0, enrichment=enrichment)
         doc = cell.model_dump()
         doc["point_stats"] = {}
         from gsm_decoder import real_broadcast as _rb
         doc["broadcast"] = _rb(o.get("neighbors"), o.get("ciphering"), o.get("cro"),
                                si=o.get("si"))
-        _update_estimate(doc, point, o["power_dbm"])
+        _update_estimate(doc, point, p)
         await db.cells.insert_one(doc)
         await db.sessions.update_one({"id": session_id}, {"$inc": {"stats.cells": 1}})
         await _emit_event(session_id, "new_cell", ckey, "warning",
                           f"Nouvelle cellule détectée {o.get('operator','')} CID {o['cell_id']}",
-                          {"arfcn": o["arfcn"], "power_dbm": o["power_dbm"]})
+                          {"arfcn": o["arfcn"], "power_dbm": p})
     else:
         n = existing["observation_count"] + 1
-        avg = (existing["avg_power"] * existing["observation_count"] + o["power_dbm"]) / n
+        prev_avg = existing.get("avg_power")
         updates = {
-            "observation_count": n, "last_seen": ts, "avg_power": round(avg, 2),
-            "max_power": max(existing["max_power"], o["power_dbm"]),
-            "min_power": min(existing["min_power"], o["power_dbm"]),
+            "observation_count": n, "last_seen": ts,
             "arfcn": o["arfcn"], "frequency_mhz": o["frequency_mhz"],
         }
+        if p is not None:
+            samples = existing.get("power_samples")
+            if samples is None:
+                samples = existing["observation_count"] if prev_avg is not None else 0
+            updates["power_samples"] = samples + 1
+            updates["avg_power"] = round(((prev_avg or 0.0) * samples + p) / (samples + 1), 2)
+            mx, mn = existing.get("max_power"), existing.get("min_power")
+            updates["max_power"] = p if mx is None else max(mx, p)
+            updates["min_power"] = p if mn is None else min(mn, p)
         if existing.get("status") == "lost":
             updates["status"] = "active"
             await _emit_event(session_id, "reappear", ckey, "warning",
@@ -112,10 +120,10 @@ async def ingest_observation(session_id: str, o: dict, point: Optional[dict] = N
             await _emit_event(session_id, "arfcn_change", ckey, "warning",
                               f"Changement ARFCN {existing.get('arfcn')} → {o['arfcn']} (CID {o['cell_id']})",
                               {"from": existing.get("arfcn"), "to": o["arfcn"]})
-        if abs(o["power_dbm"] - existing["avg_power"]) >= POWER_SHIFT_DB:
+        if p is not None and prev_avg is not None and abs(p - prev_avg) >= POWER_SHIFT_DB:
             await _emit_event(session_id, "power_shift", ckey, "info",
-                              f"Variation puissance {existing['avg_power']:.0f} → {o['power_dbm']:.0f} dBm (CID {o['cell_id']})",
-                              {"from": existing["avg_power"], "to": o["power_dbm"]})
+                              f"Variation puissance {prev_avg:.0f} → {p:.0f} dBm (CID {o['cell_id']})",
+                              {"from": prev_avg, "to": p})
         if session_id not in existing.get("session_ids", []):
             updates["session_ids"] = existing.get("session_ids", []) + [session_id]
         if any(o.get(k) for k in ("neighbors", "ciphering", "cro", "si")):
@@ -125,7 +133,7 @@ async def ingest_observation(session_id: str, o: dict, point: Optional[dict] = N
                 _rb2(o.get("neighbors"), o.get("ciphering"), o.get("cro"), si=o.get("si")))
         doc = {**existing, **updates}
         doc.setdefault("point_stats", {})
-        _update_estimate(doc, point, o["power_dbm"])
+        _update_estimate(doc, point, p)
         await db.cells.update_one({"cell_key": ckey}, {"$set": {
             **updates,
             "point_stats": doc["point_stats"],
@@ -155,9 +163,9 @@ def _merge_broadcast(old: Optional[dict], new: dict) -> dict:
     return out
 
 
-def _update_estimate(cell_doc: dict, point: Optional[dict], power_dbm: float):
+def _update_estimate(cell_doc: dict, point: Optional[dict], power_dbm: Optional[float]):
     ps = cell_doc.setdefault("point_stats", {})
-    if point:
+    if point and power_dbm is not None:
         pid = point.get("id", "default")
         pw_lin = 10 ** (power_dbm / 10.0)
         entry = ps.get(pid, {"lat": point["lat"], "lon": point["lon"], "pw_sum": 0.0, "n": 0})
@@ -325,14 +333,9 @@ class ScanManager:
 
     async def _loop(self, session_id: str):
         session = await db.sessions.find_one({"id": session_id}, {"_id": 0})
+        # No position is ever fabricated: without a measurement point the cells
+        # are still recorded, simply without an estimated location.
         point = await _get_point(session_id)
-        if not point:
-            from models import MeasurementPoint
-            mp = MeasurementPoint(session_id=session_id, name="Position par défaut",
-                                  lat=48.8566, lon=2.3522, source="manual",
-                                  notes="Créé automatiquement (pas de GPS)")
-            await db.points.insert_one(mp.model_dump())
-            point = mp.model_dump()
         if not hardware_ready():
             await db.sessions.update_one(
                 {"id": session_id},

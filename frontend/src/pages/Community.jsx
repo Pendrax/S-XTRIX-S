@@ -2,7 +2,7 @@ import React, { useState, useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { MapView } from "@/components/MapView";
-import { operatorColor, reliabilityColor, reliabilityLabel, fmtDate } from "@/lib/format";
+import { operatorColor, reliabilityColor, reliabilityLabel, fmtDate, fmtDbm } from "@/lib/format";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -111,7 +111,7 @@ export default function Community() {
                     <div className="h-1 bg-background rounded-full overflow-hidden mt-1.5">
                       <div className="h-full rounded-full" style={{ width: `${c.reliability}%`, background: col }} />
                     </div>
-                    <div className="mono text-[10px] text-muted-foreground mt-1.5">CID {c.cell_id} · LAC {c.lac} · A{c.arfcn} · {c.band || "—"} · {c.max_power} dBm</div>
+                    <div className="mono text-[10px] text-muted-foreground mt-1.5">CID {c.cell_id} · LAC {c.lac} · A{c.arfcn} · {c.band || "—"} · {fmtDbm(c.max_power)}</div>
                     <div className="mono text-[10px] text-foreground/60 mt-0.5 flex items-center gap-3">
                       <span className="flex items-center gap-1"><Stack size={11} /> {c.sessions} session(s)</span>
                       <span>{c.observation_count} obs</span>

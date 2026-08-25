@@ -71,7 +71,7 @@ class Observation(BaseModel):
     session_id: str
     timestamp: str = Field(default_factory=now_iso)
     frequency_mhz: float
-    power_dbm: float
+    power_dbm: Optional[float] = None
     arfcn: int
     cell_id: int
     lac: int
@@ -103,9 +103,10 @@ class Cell(BaseModel):
     first_seen: str = Field(default_factory=now_iso)
     last_seen: str = Field(default_factory=now_iso)
     observation_count: int = 0
-    avg_power: float = 0.0
-    max_power: float = -120.0
-    min_power: float = 0.0
+    avg_power: Optional[float] = None
+    max_power: Optional[float] = None
+    min_power: Optional[float] = None
+    power_samples: int = 0
     est_lat: Optional[float] = None
     est_lon: Optional[float] = None
     confidence: float = 0.0

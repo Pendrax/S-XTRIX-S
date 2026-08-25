@@ -1,7 +1,7 @@
 import React from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
-import { operatorColor, confidenceColor, confidenceLabel, powerColor, fmtDate } from "@/lib/format";
+import { operatorColor, confidenceColor, confidenceLabel, powerColor, fmtDate, fmtDbm } from "@/lib/format";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
@@ -66,8 +66,8 @@ export function CellDetailPanel({ cellKey, open, onOpenChange }) {
                 <Row k="Fréquence" v={`${cell.frequency_mhz} MHz`} />
                 <Row k="Bande" v={cell.band} />
                 <Row k="Observations" v={cell.observation_count} />
-                <Row k="Puissance moy." v={`${cell.avg_power} dBm`} color={powerColor(cell.avg_power)} />
-                <Row k="Puissance max" v={`${cell.max_power} dBm`} />
+                <Row k="Puissance moy." v={fmtDbm(cell.avg_power)} color={powerColor(cell.avg_power)} />
+                <Row k="Puissance max" v={fmtDbm(cell.max_power)} />
                 <Row k="Vue en premier" v={fmtDate(cell.first_seen)} />
                 <Row k="Vue en dernier" v={fmtDate(cell.last_seen)} />
                 <div className="mt-4 p-3 rounded-sm bg-surface-elevated border border-border">

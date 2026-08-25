@@ -180,7 +180,7 @@ def map_xtrix_cell(c: dict):
         return None, None
 
     arfcn = _num(_first(c, "arfcn", "earfcn", "uarfcn", "nrarfcn", "nr_arfcn"), 0) or 0
-    rssi = _f(_first(c, "rssi", "dbm", "rsrp", "signal", "power_dbm"), -100)
+    rssi = _f(_first(c, "rssi", "dbm", "rsrp", "signal", "power_dbm"))
     gen = _first(c, "gen", "band", "networkType", "technology", "rat") or ""
     operator = _first(c, "operator", "carrierName", "carrier") or operator_name(mcc, mnc)
     lat = _f(_first(c, "lat", "latitude"))
@@ -202,9 +202,11 @@ def map_xtrix_cell(c: dict):
     o = {
         "mcc": mcc, "mnc": mnc, "lac": lac, "cell_id": cid, "arfcn": arfcn,
         "frequency_mhz": round(freq, 3) if freq else 0.0,
-        "band": str(gen), "operator": str(operator), "power_dbm": round(rssi, 1),
+        "band": str(gen), "operator": str(operator),
+        "power_dbm": (round(rssi, 1) if rssi is not None else None),
         "neighbors": neighbors, "source": "xtrix",
-        "raw": f"XTRIX cid={cid} lac={lac} mcc={mcc} mnc={mnc} arfcn={arfcn} rssi={rssi} {gen}",
+        "raw": f"XTRIX cid={cid} lac={lac} mcc={mcc} mnc={mnc} arfcn={arfcn} "
+               f"rssi={rssi if rssi is not None else 'non fourni'} {gen}",
     }
     if ciphering:
         o["ciphering"] = str(ciphering)

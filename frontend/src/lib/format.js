@@ -31,9 +31,15 @@ export const EVENT_META = {
 };
 
 export function powerColor(dbm) {
+  if (dbm == null) return "#71717A";
   if (dbm >= -70) return "#10B981";
   if (dbm >= -90) return "#F59E0B";
   return "#EF4444";
+}
+
+// Niveau non observé : jamais remplacé par une valeur inventée.
+export function fmtDbm(v, suffix = " dBm") {
+  return v == null ? "n/o" : `${v}${suffix}`;
 }
 
 export const SECURITY_META = {

@@ -14,9 +14,7 @@ It provides:
      GPRS indicator, BA neighbour ARFCN list) -> a full "transcription" tree.
 """
 import struct
-import hashlib
 
-from pcap import build_gsmtap
 from si_decoder import decode_si_body, decode_dcch
 
 # ---- Static reference tables (all public GSM broadcast semantics) ----
@@ -206,11 +204,7 @@ def decode_dcch_l3(payload: bytes) -> dict:
     return d
 
 
-# ---------------- Deterministic broadcast parameter set ----------------
-def _h(cell_key: str) -> int:
-    return int(hashlib.md5(cell_key.encode(), usedforsecurity=False).hexdigest(), 16)
-
-
+# ---------------- Observed broadcast parameter set ----------------
 def real_broadcast(neighbors=None, ciphering=None, cro=None, si=None) -> dict:
     """Broadcast metadata built ONLY from observed/real values (no synthesis).
 
@@ -253,32 +247,22 @@ def real_broadcast(neighbors=None, ciphering=None, cro=None, si=None) -> dict:
     return out
 
 
-
-def sample_gsmtap_hex(cell: dict) -> str:
-    signal = int(round(cell.get("avg_power", -80)))
-    fn = (_h(cell["cell_key"]) % 200000)
-    frame = build_gsmtap(cell["arfcn"], signal, fn, cell["mcc"], cell["mnc"],
-                         cell["lac"], cell["cell_id"])
-    return frame.hex()
-
-
 def transcribe_cell(cell: dict) -> dict:
-    """Return a Wireshark-like decode tree for one cell's broadcast SI set.
+    """Return a Wireshark-like decode tree for one cell's OBSERVED broadcast set.
 
-    Robust to REAL cells (real_broadcast / observed_only) where the full SI3
-    was not captured: missing parameters are shown as "non observé" instead of
-    being fabricated, and the endpoint never crashes.
+    Only real values are shown: parameters that were never captured appear as
+    "non observé". No synthetic GSMTAP frame is generated, so no frame number,
+    timeslot or signal level is ever invented.
     """
     ck = cell["cell_key"]
     bp = cell.get("broadcast") or {}
-    hexf = sample_gsmtap_hex(cell)
-    decoded = decode_gsmtap(bytes.fromhex(hexf))
+    arfcn = cell.get("arfcn") or 0
     cc = bp.get("control_channel_description") or {}
     co = bp.get("cell_options_bcch") or {}
     cs = bp.get("cell_selection_parameters") or {}
     rc = bp.get("rach_control_parameters") or {}
     gp = bp.get("gprs_indicator") or {}
-    observed_only = bool(bp.get("observed_only"))
+    si_seen = bp.get("si_seen") or []
     NA = "non observé"
 
     def f(d, k, fmt=None):
@@ -286,37 +270,39 @@ def transcribe_cell(cell: dict) -> dict:
             return NA
         return fmt(d[k]) if fmt else d[k]
 
+    def dbm(v):
+        return f"{v} dBm" if v is not None else NA
+
     yn = lambda x: "Oui" if x else "Non"
 
     si3_fields = [
-        ["Protocole", decoded.get("l3", {}).get("protocol", "RR")],
-        ["Message", decoded.get("l3", {}).get("message_type", "SI3")],
-        ["Pseudo Length", decoded.get("l3", {}).get("pseudo_length", "—")],
+        ["Protocole", "RR (Radio Resources)"],
+        ["SI réellement capturées", ", ".join(si_seen) if si_seen else NA],
+        ["Source des paramètres",
+         "Trames SI décodées en direct (GSMTAP)" if si_seen
+         else "Aucune trame SI capturée pour cette cellule (scan grgsm_scanner / S XTRIX S)"],
     ]
-    if observed_only:
-        si3_fields.append(["Source", "Données réelles observées — SI3 complet non capturé"])
 
     sections = [
-        {"title": "En-tête GSMTAP", "badge": decoded["channel_type"], "fields": [
-            ["Version", decoded["version"]],
-            ["Type", decoded["type"]],
-            ["ARFCN", f"{decoded['arfcn']} ({decoded['band']})"],
-            ["Fréquence DL", f"{decoded['freq_dl_mhz']} MHz"],
-            ["Fréquence UL", f"{decoded['freq_ul_mhz']} MHz"],
-            ["Timeslot", decoded["timeslot"]],
-            ["Canal", decoded["channel_type"]],
-            ["Signal", f"{decoded['signal_dbm']} dBm"],
-            ["Frame Number", decoded["frame_number"]["FN"]],
-            ["T1:T2:T3", decoded["frame_number"]["superframe_hyperframe"]],
+        {"title": "Mesures radio observées", "badge": arfcn_band(arfcn), "fields": [
+            ["ARFCN", f"{arfcn} ({arfcn_band(arfcn)})"],
+            ["Fréquence DL", f"{cell.get('frequency_mhz') or arfcn_freq_dl(arfcn)} MHz"],
+            ["Fréquence UL", f"{arfcn_freq_ul(arfcn)} MHz"],
+            ["Niveau moyen mesuré", dbm(cell.get("avg_power"))],
+            ["Niveau max mesuré", dbm(cell.get("max_power"))],
+            ["Niveau min mesuré", dbm(cell.get("min_power"))],
+            ["Observations", cell.get("observation_count", 0)],
+            ["Première détection", cell.get("first_seen", NA)],
+            ["Dernière détection", cell.get("last_seen", NA)],
         ]},
-        {"title": "GSM RR — System Information Type 3", "badge": "BCCH", "fields": si3_fields},
+        {"title": "GSM RR — System Information", "badge": "BCCH", "fields": si3_fields},
         {"title": "Cell Identity (CI)", "badge": None, "fields": [
             ["Cell ID", cell["cell_id"]],
         ]},
         {"title": "Location Area Identification (LAI)", "badge": cell.get("operator", ""), "fields": [
             ["MCC", cell["mcc"]],
             ["MNC", cell["mnc"]],
-            ["PLMN", decoded.get("l3", {}).get("lai", {}).get("plmn", f"{cell['mcc']}-{cell['mnc']}")],
+            ["PLMN", f"{cell['mcc']}-{cell['mnc']}"],
             ["LAC", cell["lac"]],
             ["Opérateur", cell.get("operator", "—")],
         ]},
@@ -358,24 +344,35 @@ def transcribe_cell(cell: dict) -> dict:
          "fields": [[f"ARFCN {n['arfcn']}", f"{n['freq_dl_mhz']} MHz · {n['band']}"]
                     for n in bp.get("ba_list_neighbours", [])]},
     ]
-    return {"cell_key": ck, "gsmtap_hex": hexf, "sections": sections,
-            "decoded_header": decoded}
+    return {"cell_key": ck, "gsmtap_hex": None, "sections": sections,
+            "si_seen": si_seen}
 
 
 def transcript_line(obs: dict) -> dict:
-    """Compact decoded line for a chronological BCCH transcript stream."""
+    """Compact decoded line for a chronological transcript stream (real fields only)."""
     arfcn = obs.get("arfcn", 0)
+    raw = obs.get("raw") or ""
+    channel, message = None, None
+    if raw.startswith("GSMTAP "):
+        parts = [p.strip() for p in raw[7:].split("·")]
+        channel = parts[0] if parts else None
+        message = parts[1] if len(parts) > 1 else None
+    elif raw.startswith("XTRIX"):
+        channel, message = "S XTRIX S", "cellule signalée"
+    pw = obs.get("power_dbm")
     return {
         "timestamp": obs.get("timestamp"),
         "arfcn": arfcn,
         "band": arfcn_band(arfcn),
         "freq_dl_mhz": arfcn_freq_dl(arfcn),
-        "channel": "BCCH",
-        "message": "SI3",
+        "channel": channel or "—",
+        "message": message or "—",
         "cell_key": obs.get("cell_key", ""),
         "operator": obs.get("operator", ""),
-        "summary": (f"SI3 BCCH ARFCN {arfcn} · CID {obs.get('cell_id')} · LAC {obs.get('lac')} · "
-                    f"PLMN {obs.get('mcc')}-{obs.get('mnc')} · {obs.get('power_dbm')} dBm"),
+        "summary": (f"{message or 'observation'} {channel or ''} ARFCN {arfcn} · "
+                    f"CID {obs.get('cell_id')} · LAC {obs.get('lac')} · "
+                    f"PLMN {obs.get('mcc')}-{obs.get('mnc')} · "
+                    f"{f'{pw} dBm' if pw is not None else 'niveau non observé'}").replace("  ", " "),
     }
 
 
@@ -383,8 +380,8 @@ def cell_transcript_text(cell: dict) -> str:
     t = transcribe_cell(cell)
     lines = [f"# Transcription broadcast passive — cellule {cell['cell_key']}",
              f"# Opérateur: {cell.get('operator','')}  ARFCN: {cell['arfcn']}",
-             f"# GSMTAP (hex): {t['gsmtap_hex']}",
-             "# NOTE: métadonnées de diffusion (BCCH) uniquement — aucun trafic usager.",
+             "# NOTE: métadonnées de diffusion (BCCH) réellement observées uniquement —",
+             "#       aucun trafic usager, aucune valeur reconstituée.",
              ""]
     for s in t["sections"]:
         lines.append(f"[{s['title']}]" + (f"  <{s['badge']}>" if s.get("badge") else ""))

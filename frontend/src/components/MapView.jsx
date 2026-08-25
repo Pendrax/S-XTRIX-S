@@ -2,7 +2,7 @@ import React, { useEffect } from "react";
 import { MapContainer, TileLayer, CircleMarker, Circle, Polyline, Marker, Popup, useMap } from "react-leaflet";
 import L from "leaflet";
 import "leaflet.heat";
-import { operatorColor, confidenceColor } from "@/lib/format";
+import { operatorColor, confidenceColor, fmtDbm } from "@/lib/format";
 
 const meIcon = L.divIcon({
   className: "",
@@ -147,7 +147,7 @@ export function MapView({ cells = [], points = [], onSelect, center, livePos, gp
             <div className="mono text-xs">
               <b>{cl.operator}</b><br />
               CID {cl.cell_id} · LAC {cl.lac}<br />
-              ARFCN {cl.arfcn} · {cl.avg_power} dBm<br />
+              ARFCN {cl.arfcn} · {fmtDbm(cl.avg_power)}<br />
               <span style={{ color: confidenceColor(cl.confidence) }}>
                 Confiance {(cl.confidence * 100).toFixed(0)}%
               </span>

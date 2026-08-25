@@ -29,7 +29,7 @@ function Waterfall({ observations }) {
       const t = Math.floor(new Date(o.timestamp).getTime() / 2000);
       if (!buckets.has(t)) buckets.set(t, { t, cells: {} });
       const b = buckets.get(t);
-      b.cells[o.arfcn] = Math.max(b.cells[o.arfcn] ?? -130, o.power_dbm);
+      if (o.power_dbm != null) b.cells[o.arfcn] = Math.max(b.cells[o.arfcn] ?? -130, o.power_dbm);
     }
     const ordered = [...buckets.values()].sort((a, b) => a.t - b.t).slice(-30);
     return { cols: arfcns, rows: ordered };

@@ -111,6 +111,9 @@ def test_xtrix_sync_session(client, session_id):
 
 # --------- Autosync ---------
 def test_autosync_toggle(client, session_id):
+    if not client.get(f"{API}/xtrix/status", timeout=15).json().get("configured"):
+        import pytest
+        pytest.skip("S XTRIX S non configuré (identifiants réels requis)")
     r = client.post(f"{API}/xtrix/autosync",
                     json={"session_id": session_id, "enabled": True, "interval": 15})
     assert r.status_code == 200, r.text

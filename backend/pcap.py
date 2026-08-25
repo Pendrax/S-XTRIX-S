@@ -89,7 +89,8 @@ def write_pcap(path: str, packets: list) -> int:
         f.write(struct.pack("<IHHiIII", 0xA1B2C3D4, 2, 4, 0, 0, 65535, 1))
         for i, p in enumerate(packets):
             gsmtap = build_gsmtap(
-                int(p.get("arfcn", 0)), int(round(p.get("power_dbm", -80))),
+                # GSMTAP convention: signal 0 = level not reported (never faked).
+                int(p.get("arfcn", 0)), int(round(p.get("power_dbm") or 0)),
                 p.get("frame_number", i * 51),
                 int(p.get("mcc", 0)), int(p.get("mnc", 0)),
                 int(p.get("lac", 0)), int(p.get("cell_id", 0)),

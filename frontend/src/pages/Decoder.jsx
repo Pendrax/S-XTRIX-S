@@ -157,7 +157,7 @@ export default function Decoder() {
           <div className="px-4 py-2 border-b border-border flex items-center gap-2 shrink-0">
             <Binary size={16} className="text-primary" />
             <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Décodage System Information</span>
-            {transcript && (
+            {transcript?.gsmtap_hex && (
               <button data-testid="copy-hex-btn" onClick={async () => { const ok = await copyToClipboard(transcript.gsmtap_hex); toast[ok ? "success" : "error"](ok ? "GSMTAP hex copié" : "Copie impossible"); }}
                 className="ml-auto flex items-center gap-1 text-[10px] mono text-muted-foreground hover:text-foreground">
                 <Copy size={12} /> copier hex
@@ -166,7 +166,7 @@ export default function Decoder() {
           </div>
           <ScrollArea className="flex-1">
             <div className="p-4">
-              {transcript && (
+              {transcript?.gsmtap_hex && (
                 <div className="mb-3 p-2 rounded-sm bg-surface border border-border">
                   <span className="text-[10px] uppercase tracking-wider text-muted-foreground">Trame GSMTAP brute</span>
                   <p className="mono text-[10px] text-signal-active break-all mt-1">{transcript.gsmtap_hex}</p>

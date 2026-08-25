@@ -44,33 +44,27 @@ class TestCellTranscript:
         r = requests.get(f"{API}/cells/{c['cell_key']}/transcript", timeout=15)
         assert r.status_code == 200, r.text
         t = r.json()
-        assert "gsmtap_hex" in t and isinstance(t["gsmtap_hex"], str) and len(t["gsmtap_hex"]) > 32
+        # No synthetic GSMTAP frame is generated any more (no hashed frame number,
+        # no default signal level): only observed values are shown.
+        assert t.get("gsmtap_hex") is None
         assert "sections" in t and isinstance(t["sections"], list)
         titles = [s["title"] for s in t["sections"]]
-        # required sections
         for expected in [
-            "En-tête GSMTAP",
-            "System Information Type 3",  # substring match
+            "Mesures radio observées",
+            "System Information",  # substring match
             "Location Area Identification (LAI)",
             "Control Channel Description",
             "RACH Control Parameters",
         ]:
             assert any(expected in tt for tt in titles), f"missing section containing '{expected}'; got {titles}"
-        # BA list section
         assert any("BA list" in tt for tt in titles)
-        # decoded_header round-trip: match cell mcc/mnc/lac/cell_id
-        dh = t["decoded_header"]
-        assert dh["channel_type"] == "BCCH"
-        assert dh["type"] == "UM (Air/Uu)"
-        l3 = dh["l3"]
-        assert "System Information Type 3" in l3["message_type"]
-        assert l3["cell_identity"] == c["cell_id"]
-        lai = l3["lai"]
-        assert lai["mcc"] == c["mcc"]
-        assert int(lai["mnc_str"]) == c["mnc"]
-        assert lai["lac"] == c["lac"]
-        # PLMN format
-        assert lai["plmn"].startswith(f"{c['mcc']:03d}-")
+        fields = [f[0] for s in t["sections"] for f in s["fields"]]
+        assert "Frame Number" not in fields and "T1:T2:T3" not in fields
+        lai_section = next(s for s in t["sections"] if "LAI" in s["title"])
+        lai_fields = {f[0]: f[1] for f in lai_section["fields"]}
+        assert lai_fields["MCC"] == c["mcc"]
+        assert lai_fields["MNC"] == c["mnc"]
+        assert lai_fields["LAC"] == c["lac"]
 
     def test_transcript_404(self):
         r = requests.get(f"{API}/cells/does-not-exist/transcript", timeout=10)
@@ -81,9 +75,12 @@ class TestCellTranscript:
 class TestDecodeGsmtap:
     def test_decode_roundtrip(self, cells):
         c = cells[0]
-        # fetch hex from transcript
-        t = requests.get(f"{API}/cells/{c['cell_key']}/transcript", timeout=15).json()
-        hexstr = t["gsmtap_hex"]
+        # build a real GSMTAP SI3 frame (same encoder as the PCAP export)
+        import sys
+        sys.path.insert(0, "/app/backend")
+        from pcap import build_gsmtap
+        hexstr = build_gsmtap(c["arfcn"], int(round(c.get("avg_power") or 0)), 1000,
+                              c["mcc"], c["mnc"], c["lac"], c["cell_id"]).hex()
         r = requests.post(f"{API}/decode/gsmtap", json={"hex": hexstr}, timeout=15)
         assert r.status_code == 200, r.text
         d = r.json()
@@ -124,8 +121,8 @@ class TestSessionTranscript:
         L = lines[0]
         for k in ("timestamp", "arfcn", "band", "channel", "message", "cell_key", "operator", "summary"):
             assert k in L, f"missing key {k}"
-        assert L["channel"] == "BCCH"
-        assert L["message"] == "SI3"
+        assert L["channel"] in ("BCCH", "S XTRIX S", "—")
+        assert L["message"] == "—" or "System Information" in L["message"] or "cellule" in L["message"]
 
 
 # -------- /api/sessions/{id}/export/transcript --------
