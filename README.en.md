@@ -123,6 +123,14 @@ The **RTL-SDR** badge turns green 🟢 → create a session → **Start** → re
 
 </details>
 
+### 🐳 Or all-in-Docker (just plug in the USB)
+
+```bash
+chmod +x docker-up.sh && ./docker-up.sh   # MongoDB + radio backend + frontend
+```
+
+Then open **http://localhost:3000** and plug in the dongle 🔌. Full guide: **[DOCKER.md](./DOCKER.md)** (host-side DVB blacklist, USB passthrough, troubleshooting).
+
 ---
 
 ## ⚖️ Legal notice

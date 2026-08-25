@@ -1,0 +1,44 @@
+# SDR Passive Recon — stack Docker locale prête à l'emploi.
+#   Démarrage :  ./docker-up.sh      (ou : docker compose up --build -d)
+#   Le backend accède à la clé RTL-SDR via le bus USB de l'hôte (privileged).
+#   ⚠️ Le blacklist du pilote DVB doit être fait sur l'HÔTE (voir DOCKER.md).
+
+services:
+  mongo:
+    image: mongo:7
+    restart: unless-stopped
+    volumes:
+      - mongo-data:/data/db
+
+  backend:
+    build: ./backend
+    restart: unless-stopped
+    depends_on:
+      - mongo
+    environment:
+      MONGO_URL: "mongodb://mongo:27017"
+      DB_NAME: "sdr_recon"
+      CORS_ORIGINS: "*"
+      # Optionnel : chiffrement au repos des identifiants S XTRIX (clé Fernet).
+      # Généré automatiquement par ./docker-up.sh dans le fichier .env.
+      XTRIX_SECRET_KEY: "${XTRIX_SECRET_KEY:-}"
+    ports:
+      - "8001:8001"
+    # Accès à la clé RTL-SDR branchée en USB sur l'hôte
+    privileged: true
+    volumes:
+      - /dev/bus/usb:/dev/bus/usb
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        REACT_APP_BACKEND_URL: "http://localhost:8001"
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - "3000:3000"
+
+volumes:
+  mongo-data:

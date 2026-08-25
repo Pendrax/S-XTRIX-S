@@ -1,0 +1,100 @@
+# 🐳 Déploiement Docker — SDR Passive Recon
+
+Stack **prête à l'emploi** : MongoDB + backend (FastAPI + radio) + frontend (React), avec la clé **RTL-SDR** accessible en USB. Objectif : *« juste à brancher l'USB »*.
+
+> 🖥️ **Recommandé : hôte Linux x86_64** (Ubuntu/Debian). Le passthrough USB RTL-SDR et la compilation de gr-gsm sont fiables sur Linux ; ils ne fonctionnent pas dans Docker Desktop macOS/Windows (pas d'accès USB natif).
+
+---
+
+## ✅ Prérequis
+
+- 🐧 **Linux** avec **Docker Engine** + plugin **Docker Compose v2** (`docker compose version`)
+- 📡 Une clé **RTL-SDR (RTL2832U)** + antenne
+
+---
+
+## 1️⃣ Débloquer la clé RTL-SDR (côté HÔTE, une fois)
+
+Le noyau Linux charge par défaut le pilote TV **DVB** qui « capture » la clé et empêche `librtlsdr`/`gr-gsm` de l'utiliser. À faire **sur l'hôte** (pas dans le conteneur) :
+
+```bash
+sudo tee /etc/modprobe.d/blacklist-rtl.conf >/dev/null <<'EOF'
+blacklist dvb_usb_rtl28xxu
+blacklist rtl2832
+blacklist rtl2830
+blacklist dvb_usb_v2
+EOF
+sudo reboot
+```
+
+Après redémarrage, branchez la clé et vérifiez côté hôte (si `rtl-sdr` y est installé) : `rtl_test -t` → `Found 1 device(s)`.
+
+---
+
+## 2️⃣ Démarrer (une commande)
+
+```bash
+chmod +x docker-up.sh
+./docker-up.sh
+```
+
+Le script :
+1. 🔐 génère un fichier `.env` avec une **clé de chiffrement** fraîche (au 1er run) ;
+2. 🏗️ build les images (⏳ **la compilation de gr-gsm au 1er build prend 10–20 min** et télécharge GNU Radio) ;
+3. 🚀 démarre les 3 conteneurs en arrière-plan.
+
+Équivalent manuel :
+```bash
+echo "XTRIX_SECRET_KEY=$(head -c 32 /dev/urandom | base64 | tr '+/' '-_')" > .env
+docker compose up --build -d
+```
+
+---
+
+## 3️⃣ Utiliser
+
+- 🌐 **Frontend** : http://localhost:3000
+- 🔌 **API backend** : http://localhost:8001/api/
+- 📡 Branchez la clé RTL-SDR → le badge **RTL-SDR** passe au **vert 🟢** → **Nouvelle session** → **Démarrer** → scan réel 🎯
+
+Commandes utiles :
+```bash
+docker compose logs -f            # suivre les logs
+docker compose logs -f backend    # logs du backend uniquement
+docker compose down               # arrêter (les données Mongo sont conservées)
+docker compose down -v            # arrêter + effacer la base de données
+docker compose up --build -d      # reconstruire après modification du code
+```
+
+---
+
+## ⚙️ Comment ça marche
+
+| Service | Image / build | Rôle |
+|---|---|---|
+| `mongo` | `mongo:7` | Base de données (volume `mongo-data`) |
+| `backend` | `./backend/Dockerfile` (Ubuntu 20.04 + GNU Radio 3.8 + gr-gsm compilé + venv Python 3.11) | FastAPI (port 8001), invoque `rtl_test` / `grgsm_scanner` |
+| `frontend` | `./frontend/Dockerfile` (build React servi en statique) | UI (port 3000) |
+
+- 🔌 **USB** : le backend tourne en `privileged` avec `/dev/bus/usb` monté → il voit la clé branchée sur l'hôte.
+- 🧠 **Pourquoi Ubuntu 20.04 ?** GNU Radio 3.8 y est packagé → gr-gsm compile de façon fiable. Le backend Python (3.11) tourne dans un venv **isolé** ; `grgsm_scanner` utilise le Python système 3.8 porteur des bindings GNU Radio.
+- 🔐 `XTRIX_SECRET_KEY` (optionnel) chiffre au repos les identifiants du connecteur S XTRIX. Sans clé, l'app démarre quand même (stockage en clair).
+
+---
+
+## 🩺 Dépannage
+
+| Symptôme | Solution |
+|---|---|
+| 🔌 Badge RTL-SDR reste **gris** | Clé non vue par l'hôte : refaites le blacklist DVB (§1) + `sudo reboot`, rebranchez la clé, puis `docker compose restart backend`. |
+| ❌ `No supported devices found` dans les logs backend | La clé n'est pas passée au conteneur : vérifiez qu'elle est branchée **avant** `docker compose up`, et que l'hôte est bien Linux (pas Docker Desktop mac/win). |
+| 🐢 Build très long / échoue sur gr-gsm | Le build compile GNU Radio + gr-gsm (long). En cas d'échec réseau, relancez `docker compose build backend`. |
+| 🍃 Backend ne se connecte pas à Mongo | Attendez quelques secondes que `mongo` démarre, ou `docker compose restart backend`. |
+| 🧩 `docker compose: command not found` | Installez Docker Compose v2 (plugin) : https://docs.docker.com/compose/install/ |
+| 🌐 UI ok mais aucun appel API | Le frontend appelle `http://localhost:8001` (figé au build). Ne changez pas les ports publiés, ou reconstruisez le frontend avec le bon `REACT_APP_BACKEND_URL`. |
+
+---
+
+## ⚖️ Rappel légal
+
+Usage **strictement passif et légal** uniquement — aucune émission, aucune interception de contenu. Le respect de la réglementation locale relève de votre responsabilité.
