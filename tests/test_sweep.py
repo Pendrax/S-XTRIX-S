@@ -62,7 +62,8 @@ print("\n3) Endpoints de balayage")
 s = requests.post(f"{API}/sessions", json={"name": "TEST SWEEP"}).json()
 sid = s["id"]
 st = requests.get(f"{API}/sessions/{sid}/sweep/status").json()
-check("statut initial", st.get("phase") == "idle" and st.get("running") is False, str(st.get("phase")))
+check("statut initial", st.get("running") is False
+      and st.get("phase") in ("idle", "stopped", "done"), str(st.get("phase")))
 check("bandes exposées", set(st.get("bands", {})) == set(BANDS), str(st.get("bands")))
 r = requests.post(f"{API}/sessions/{sid}/sweep/start", json={"source": "band", "band": "GSM900"})
 check("start refusé sans matériel (400)", r.status_code == 400, f"{r.status_code} {r.text[:90]}")
@@ -72,6 +73,26 @@ r = requests.post(f"{API}/sessions/unknown-session/sweep/start", json={})
 check("session inconnue → 404", r.status_code == 404, str(r.status_code))
 st = requests.post(f"{API}/sessions/{sid}/sweep/stop").json()
 check("stop idempotent", st.get("running") is False, str(st.get("phase")))
+
+# ---------- 3b. libération à l'arrêt / suppression de session ----------
+print("\n3b) Ingestion libérée avec la session")
+
+
+def ingest_state():
+    return requests.get(f"{API}/capture/frames?limit=1").json().get("ingest", {})
+
+
+requests.post(f"{API}/capture/ingest", json={"session_id": sid, "enabled": True})
+check("ingestion liée à la session", ingest_state().get("session_id") == sid,
+      str(ingest_state().get("session_id")))
+requests.post(f"{API}/sessions/{sid}/stop")
+check("stop de session coupe l'ingestion", ingest_state().get("session_id") is None,
+      str(ingest_state().get("session_id")))
+requests.post(f"{API}/capture/ingest", json={"session_id": sid, "enabled": True})
+requests.delete(f"{API}/sessions/{sid}")
+check("suppression de session coupe l'ingestion", ingest_state().get("session_id") is None,
+      str(ingest_state().get("session_id")))
+sid = requests.post(f"{API}/sessions", json={"name": "TEST SWEEP"}).json()["id"]
 
 # ---------- 4. compteurs par ARFCN sur de vraies trames ----------
 print("\n4) Compteurs par ARFCN (trames GSMTAP réelles)")

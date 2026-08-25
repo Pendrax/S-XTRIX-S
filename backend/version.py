@@ -4,7 +4,7 @@ Bump APP_VERSION whenever a user-visible feature lands, and keep
 frontend/src/lib/version.js in sync: the UI compares both and warns when a
 Docker image was not rebuilt (the React bundle is baked at image build time).
 """
-APP_VERSION = "1.6.2"
+APP_VERSION = "1.6.3"
 BUILD_DATE = "2026-06-26"
 
 FEATURES = [

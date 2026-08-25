@@ -16,7 +16,7 @@ from db import db, client, now_iso, ARTIFACT_DIR
 from models import (Session, SessionCreate, MeasurementPoint, MeasurementPointCreate,
                     Artifact)
 from scan_engine import (manager, ingest_observation, detect_rtlsdr, hardware_ready,
-                         detect_raw, SCAN_DIAG)
+                         detect_raw, SCAN_DIAG, DEVICE_HOLDERS)
 from diagnostics import radio_report
 from importers import parse_content
 from pcap import write_pcap, GSMTAP_PORT
@@ -108,9 +108,30 @@ async def get_session(session_id: str):
     return {"session": s, "points": points}
 
 
+async def _release_hardware(session_id: str):
+    """Stop everything that holds the RTL-SDR (or feeds the DB) for this session."""
+    await manager.stop(session_id)
+    if sweeper.status().get("session_id") == session_id:
+        await sweeper.stop()
+    await livemon.stop(session_id)
+    if sdcch.status().get("session_id") == session_id:
+        await sdcch.stop()
+    if gsmtap_capture.ingest_state().get("session_id") == session_id:
+        gsmtap_capture.set_ingest(None)
+
+
+def _device_busy(own: str):
+    """Detail of the RTL-SDR holders other than `own`, or None if free."""
+    others = sorted(DEVICE_HOLDERS - {own})
+    if not others:
+        return None
+    return (f"Clé RTL-SDR occupée par : {', '.join(others)} — arrêtez le balayage / "
+            "le scan / la capture SDCCH d'abord")
+
+
 @api.delete("/sessions/{session_id}")
 async def delete_session(session_id: str):
-    await manager.stop(session_id)
+    await _release_hardware(session_id)
     await db.sessions.delete_one({"id": session_id})
     await db.observations.delete_many({"session_id": session_id})
     await db.events.delete_many({"session_id": session_id})
@@ -128,6 +149,9 @@ async def start_session(session_id: str):
     if not await asyncio.to_thread(hardware_ready):
         raise HTTPException(400, "Scan live impossible : aucun RTL-SDR détecté dans cet environnement. "
                                  "Importez une capture réelle ou connectez / synchronisez S XTRIX S.")
+    busy = _device_busy("scan")
+    if busy:
+        raise HTTPException(400, busy)
     await db.sessions.update_one({"id": session_id},
                                  {"$set": {"status": "running", "started_at": now_iso()}})
     await manager.start(session_id)
@@ -136,10 +160,9 @@ async def start_session(session_id: str):
 
 @api.post("/sessions/{session_id}/stop")
 async def stop_session(session_id: str):
-    await manager.stop(session_id)
+    await _release_hardware(session_id)
     await db.sessions.update_one({"id": session_id},
                                  {"$set": {"status": "stopped", "stopped_at": now_iso()}})
-    await livemon.stop(session_id)
     return {"status": "stopped"}
 
 
@@ -414,6 +437,9 @@ async def livemon_start(session_id: str, body: dict = Body(default={})):
         raise HTTPException(400, "Matériel RTL-SDR absent — grgsm_livemon nécessite un RTL-SDR local")
     if not livemon_binary():
         raise HTTPException(400, "grgsm_livemon introuvable (gr-gsm non installé)")
+    busy = _device_busy("livemon")
+    if busy:
+        raise HTTPException(400, busy)
     try:
         st = await livemon.start(session_id, arfcn=body.get("arfcn"),
                                  freq_mhz=body.get("freq_mhz"), gain=body.get("gain"))

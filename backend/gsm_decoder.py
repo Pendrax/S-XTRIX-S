@@ -34,6 +34,8 @@ def arfcn_band(arfcn: int) -> str:
         return "P-GSM900"
     if 975 <= arfcn <= 1023 or arfcn == 0:
         return "E-GSM900"
+    if 955 <= arfcn <= 974:
+        return "R-GSM900"
     if 512 <= arfcn <= 885:
         return "DCS1800"
     if 128 <= arfcn <= 251:
@@ -48,7 +50,7 @@ def arfcn_freq_dl(arfcn: int) -> float:
         return round(1805.2 + 0.2 * (arfcn - 512), 4)
     if 128 <= arfcn <= 251:
         return round(869.2 + 0.2 * (arfcn - 128), 4)
-    if 955 <= arfcn <= 1023:  # E-GSM extension band (3GPP TS 45.005)
+    if 955 <= arfcn <= 1023:  # E-GSM / R-GSM extension band (3GPP TS 45.005)
         return round(935.0 + 0.2 * (arfcn - 1024), 4)
     return round(935.0 + 0.2 * arfcn, 4)
 

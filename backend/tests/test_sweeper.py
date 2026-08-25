@@ -126,6 +126,63 @@ def test_sweep_auto_queue_grows_with_neighbours():
     assert st["queue_len"] == 2 and st["phase"] == "done"
 
 
+def test_sweep_holds_the_device_for_the_whole_run():
+    """Le verrou doit couvrir tout le balayage, pas seulement chaque process livemon."""
+    from scan_engine import DEVICE_HOLDERS
+    lm, cap = FakeLivemon(), FakeCapture(active={80: 2})
+    mgr = _install(lm, cap)
+    DEVICE_HOLDERS.clear()
+
+    async def run():
+        await mgr.start("sess", source="manual", arfcns=[80, 90], dwell_s=60,
+                        mode="loop", skip_silent=False)
+        await asyncio.sleep(1.5)
+        held = "sweep" in DEVICE_HOLDERS
+        busy = None
+        try:
+            await mgr.start("sess", source="manual", arfcns=[100], dwell_s=5)
+        except RuntimeError as e:
+            busy = str(e)
+        await mgr.stop()
+        return held, busy
+
+    held, busy = asyncio.run(run())
+    assert held is True                              # clé tenue pendant tout le balayage
+    assert busy and "déjà en cours" in busy          # pas de second balayage concurrent
+    assert "sweep" not in DEVICE_HOLDERS             # clé libérée à l'arrêt
+
+
+def test_sweep_refused_when_device_already_held():
+    from scan_engine import DEVICE_HOLDERS
+    mgr = _install(FakeLivemon(), FakeCapture())
+    DEVICE_HOLDERS.clear()
+    DEVICE_HOLDERS.add("sdcch")
+    try:
+        err = None
+        try:
+            asyncio.run(mgr.start("sess", source="manual", arfcns=[10], dwell_s=5))
+        except RuntimeError as e:
+            err = str(e)
+        assert err and "occupée" in err and "sdcch" in err
+    finally:
+        DEVICE_HOLDERS.clear()
+
+
+def test_device_busy_helper_ignores_own_holder():
+    import server
+    from scan_engine import DEVICE_HOLDERS
+    DEVICE_HOLDERS.clear()
+    try:
+        assert server._device_busy("livemon") is None
+        DEVICE_HOLDERS.add("livemon")
+        assert server._device_busy("livemon") is None      # relance de livemon autorisée
+        DEVICE_HOLDERS.add("sweep")
+        assert "sweep" in (server._device_busy("livemon") or "")
+        assert "sweep" in (server._device_busy("scan") or "")
+    finally:
+        DEVICE_HOLDERS.clear()
+
+
 def test_sweep_stop_releases_device():
     lm, cap = FakeLivemon(), FakeCapture(active={50: 2})
     mgr = _install(lm, cap)

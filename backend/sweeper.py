@@ -113,6 +113,7 @@ class SweepManager:
                        "sdcch_seconds": max(10, min(120, int(sdcch_seconds))),
                        "gain": gain, "queue": queue, "started_at": time.time()}
         capture.set_ingest(session_id)
+        DEVICE_HOLDERS.add("sweep")
         self._say(f"balayage démarré · {len(queue)} ARFCN · {dwell_s} s par canal · "
                   f"{'boucle' if self._state['mode'] == 'loop' else 'un passage'}")
         self._task = asyncio.create_task(self._run(session_id))
@@ -122,7 +123,8 @@ class SweepManager:
         self._stop = True
         sid = self._state.get("session_id")
         task = self._task
-        if task and not task.done():
+        was_running = task is not None and not task.done()
+        if was_running:
             self._say("arrêt demandé…")
             try:
                 await asyncio.wait_for(asyncio.shield(task), timeout=8)
@@ -133,7 +135,9 @@ class SweepManager:
                 await livemon.stop(sid)
             except Exception:
                 pass
-        self._state["phase"] = "stopped"
+        DEVICE_HOLDERS.discard("sweep")
+        if was_running:
+            self._state["phase"] = "stopped"
         self._state["current"] = None
         return self.status()
 
@@ -173,6 +177,7 @@ class SweepManager:
             self._state["error"] = str(e)
             self._say(f"erreur : {e}")
         finally:
+            DEVICE_HOLDERS.discard("sweep")
             try:
                 await livemon.stop(sid)
             except Exception:
@@ -234,11 +239,13 @@ class SweepManager:
         best = max(cands, key=lambda r: (r["max_dbm"] if r.get("max_dbm") is not None else -200,
                                          r["frames"]))
         self._state["phase"] = "sdcch"
+        DEVICE_HOLDERS.discard("sweep")  # the SDCCH capture takes the key over
         try:
             await sdcch.start(sid, arfcn=best["arfcn"], seconds=self._state["sdcch_seconds"],
                               mode="auto", gain=self._state.get("gain"))
         except Exception as e:
             self._say(f"SDCCH auto impossible : {str(e)[:200]}")
+            DEVICE_HOLDERS.add("sweep")
             self._state["phase"] = "running"
             return
         self._say(f"capture SDCCH auto sur ARFCN {best['arfcn']} (canal le plus fort)")
@@ -256,6 +263,7 @@ class SweepManager:
                                      "error": st.get("error"), "at": time.time()}
         self._say(f"SDCCH ARFCN {best['arfcn']} : chiffrement "
                   f"{st.get('ciphering') or 'non observé'}")
+        DEVICE_HOLDERS.add("sweep")
         self._state["phase"] = "running"
 
 
