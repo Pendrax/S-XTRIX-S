@@ -25,11 +25,13 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
       python3 python3-venv python3-dev python3-pip \
     && rm -rf /var/lib/apt/lists/*
 
-# 2) Compiler gr-gsm depuis les sources (fournit le binaire grgsm_scanner)
+# 2) Compiler gr-gsm depuis les sources (fournit le binaire grgsm_scanner).
+#    -DENABLE_DOXYGEN=OFF : la génération de doc échoue avec Doxygen récent
+#    (FILTER_PATTERNS) et n'est pas nécessaire.
 RUN git clone --depth 1 https://gitea.osmocom.org/sdr/gr-gsm /tmp/gr-gsm \
     && mkdir -p /root/.grc_gnuradio /root/.gnuradio \
     && cd /tmp/gr-gsm && mkdir build && cd build \
-    && cmake .. -DCMAKE_INSTALL_PREFIX=/usr \
+    && cmake .. -DCMAKE_INSTALL_PREFIX=/usr -DENABLE_DOXYGEN=OFF \
     && make -j"$(nproc)" \
     && make install \
     && ldconfig \
