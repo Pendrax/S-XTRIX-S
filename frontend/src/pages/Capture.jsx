@@ -7,7 +7,7 @@ import { fmtBytes, copyToClipboard } from "@/lib/format";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { Broadcast, WifiSlash, CellTower, FileArrowDown, DownloadSimple, ShieldCheck, Copy, Play, Stop, ListDashes, Trash } from "@phosphor-icons/react";
+import { Broadcast, CellTower, FileArrowDown, DownloadSimple, ShieldCheck, Copy, Play, Stop, ListDashes, Trash } from "@phosphor-icons/react";
 import { toast } from "sonner";
 
 function Card({ title, icon: Icon, badge, badgeColor, children }) {
@@ -27,25 +27,16 @@ export default function Capture() {
   const { active } = useSession();
   const id = active?.id;
   const qc = useQueryClient();
-  const [host, setHost] = useState("127.0.0.1");
-  const [port, setPort] = useState("4729");
   const [arfcn, setArfcn] = useState("");
   const [gain, setGain] = useState("auto");
 
   const { data: tools } = useQuery({ queryKey: ["capture-tools"], queryFn: api.captureTools, refetchInterval: 15000 });
-  const { data: liveStatus } = useQuery({ queryKey: ["live", id], queryFn: () => api.liveStatus(id), enabled: !!id, refetchInterval: 2000 });
   const { data: livemon } = useQuery({ queryKey: ["livemon", id], queryFn: () => api.livemonStatus(id), enabled: !!id, refetchInterval: 2000 });
   const { data: artifacts = [] } = useQuery({ queryKey: ["artifacts", id], queryFn: () => api.artifacts(id), enabled: !!id, refetchInterval: 5000 });
 
   const { data: cap } = useQuery({ queryKey: ["capture-frames"], queryFn: () => api.captureFrames(0), refetchInterval: 1200 });
   const frames = cap?.frames || [];
   const clearM = useMutation({ mutationFn: () => api.clearCaptureFrames(), onSuccess: () => qc.invalidateQueries({ queryKey: ["capture-frames"] }) });
-
-  const liveOn = liveStatus?.running;
-  const liveM = useMutation({
-    mutationFn: () => liveOn ? api.liveStop(id) : api.liveStart(id, { host, port: parseInt(port) }),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ["live", id] }); toast[liveOn ? "info" : "success"](liveOn ? "Flux arrêté" : `GSMTAP → ${host}:${port}`); },
-  });
 
   const lmOn = livemon?.running;
   const lmM = useMutation({
@@ -113,26 +104,6 @@ export default function Capture() {
               </div>
             </ScrollArea>
           </div>
-
-          {/* Simulated GSMTAP stream */}
-          <Card title="Flux live GSMTAP (simulateur)" icon={Broadcast}
-            badge={liveOn ? "EN COURS" : "ARRÊTÉ"} badgeColor={liveOn ? "#10B981" : "#71717a"}>
-            <p className="text-[11px] text-muted-foreground mb-3">
-              Diffuse les observations de la session en trames GSMTAP vers une cible UDP. Fonctionne sans matériel (données du simulateur).
-            </p>
-            <div className="flex items-center gap-2 mb-3">
-              <Input data-testid="cap-host" value={host} onChange={(e) => setHost(e.target.value)} className="h-8 bg-surface-elevated border-border rounded-sm mono text-xs w-32" />
-              <Input data-testid="cap-port" value={port} onChange={(e) => setPort(e.target.value)} className="h-8 bg-surface-elevated border-border rounded-sm mono text-xs w-20" />
-              <Button data-testid="cap-live-toggle" size="sm" onClick={() => liveM.mutate()}
-                variant={liveOn ? "destructive" : "default"} className="h-8 gap-1.5 rounded-sm flex-1">
-                {liveOn ? <><WifiSlash size={14} /> Stop</> : <><Play size={14} weight="fill" /> Diffuser</>}
-              </Button>
-            </div>
-            <div className="mono text-[11px] text-muted-foreground">
-              Cible : <span className="text-foreground/80">{liveStatus?.host || host}:{liveStatus?.port || port}</span> ·
-              Paquets envoyés : <span className="text-signal-active">{liveStatus?.packets_sent ?? 0}</span>
-            </div>
-          </Card>
 
           {/* Real grgsm_livemon */}
           <Card title="grgsm_livemon (RTL-SDR réel)" icon={CellTower}

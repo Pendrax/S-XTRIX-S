@@ -1,4 +1,4 @@
-import React, { useRef, useState } from "react";
+import React, { useRef } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { useSession } from "@/context/SessionContext";
@@ -6,17 +6,14 @@ import { EmptyState, StatCard } from "@/components/common";
 import { LiveConsole } from "@/components/LiveConsole";
 import { Timeline } from "@/components/Timeline";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
-import { Broadcast, WifiSlash, UploadSimple, CloudArrowDown } from "@phosphor-icons/react";
+import { UploadSimple, CloudArrowDown } from "@phosphor-icons/react";
 import { toast } from "sonner";
 
 export default function LiveScan() {
   const { active } = useSession();
   const qc = useQueryClient();
   const fileRef = useRef(null);
-  const [host, setHost] = useState("127.0.0.1");
-  const [port, setPort] = useState("4729");
   const id = active?.id;
   const running = active?.status === "running";
 
@@ -32,10 +29,6 @@ export default function LiveScan() {
     queryKey: ["summary", id], queryFn: () => api.summary(id),
     enabled: !!id, refetchInterval: running ? 2000 : 6000,
   });
-  const { data: liveStatus } = useQuery({
-    queryKey: ["live", id], queryFn: () => api.liveStatus(id),
-    enabled: !!id, refetchInterval: 2000,
-  });
   const { data: xtrix } = useQuery({
     queryKey: ["xtrix-status"], queryFn: api.xtrixStatus, refetchInterval: 6000,
   });
@@ -44,11 +37,6 @@ export default function LiveScan() {
     enabled: !!id, refetchInterval: 4000,
   });
 
-  const liveOn = liveStatus?.running;
-  const liveM = useMutation({
-    mutationFn: () => liveOn ? api.liveStop(id) : api.liveStart(id, { host, port: parseInt(port) }),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ["live", id] }); toast[liveOn ? "info" : "success"](liveOn ? "Flux GSMTAP arrêté" : `Flux GSMTAP → ${host}:${port}`); },
-  });
   const importM = useMutation({
     mutationFn: (fd) => api.importFile(id, fd),
     onSuccess: (r) => { toast.success(`${r.imported} observations importées`); qc.invalidateQueries(); },
@@ -85,26 +73,12 @@ export default function LiveScan() {
   return (
     <div className="flex flex-col h-full p-3 gap-3">
       {/* Stats + controls */}
-      <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-8 gap-2 shrink-0">
+      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-2 shrink-0">
         <StatCard testid="stat-obs" label="Observations" value={st.observations ?? 0} color="#06B6D4" />
         <StatCard testid="stat-cells" label="Cellules" value={summary?.cells_total ?? 0} />
         <StatCard testid="stat-active" label="Actives" value={summary?.cells_active ?? 0} color="#10B981" />
         <StatCard testid="stat-lost" label="Perdues" value={summary?.cells_lost ?? 0} color="#EF4444" />
         <StatCard testid="stat-events" label="Événements" value={st.events ?? 0} color="#F59E0B" />
-        <StatCard testid="stat-packets" label="Paquets TX" value={liveStatus?.packets_sent ?? 0} />
-        <div className="col-span-2 lg:col-span-2 flex flex-col gap-1.5 border border-border bg-surface rounded-sm px-2 py-1.5">
-          <span className="text-[10px] uppercase tracking-wider text-muted-foreground">Flux live GSMTAP</span>
-          <div className="flex items-center gap-1.5">
-            <Input value={host} onChange={(e) => setHost(e.target.value)} data-testid="gsmtap-host"
-              className="h-7 bg-surface-elevated border-border rounded-sm mono text-xs px-2 w-24" />
-            <Input value={port} onChange={(e) => setPort(e.target.value)} data-testid="gsmtap-port"
-              className="h-7 bg-surface-elevated border-border rounded-sm mono text-xs px-2 w-14" />
-            <Button data-testid="live-toggle-btn" size="sm" onClick={() => liveM.mutate()}
-              variant={liveOn ? "destructive" : "default"} className="h-7 gap-1 rounded-sm text-xs flex-1">
-              {liveOn ? <><WifiSlash size={14} /> Stop</> : <><Broadcast size={14} /> Diffuser</>}
-            </Button>
-          </div>
-        </div>
       </div>
 
       {/* Sources row: import + S XTRIX sync */}
@@ -130,7 +104,6 @@ export default function LiveScan() {
           RTL-SDR réel · {active.hardware} · {active.bands?.join(", ")}
           {xtrixConnected ? " · S XTRIX ✓" : ""}
           {autoOn ? ` · auto ${autosync?.count ?? 0}` : ""}
-          {liveOn ? ` · LIVE ${liveStatus.host}:${liveStatus.port}` : ""}
         </span>
       </div>
 

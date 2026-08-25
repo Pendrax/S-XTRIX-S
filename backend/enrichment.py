@@ -1,8 +1,9 @@
 """Public cell-database enrichment.
 
-Primary source is a deterministic local mock dataset (works offline). If an
-OPENCELLID_API_KEY environment variable is set, the OpenCelliD adapter is used
-instead (only reachable on a machine with internet + valid key).
+No metadata is ever fabricated. Without configuration, enrichment returns only
+the real MCC/MNC operator name (found=false). If an OPENCELLID_API_KEY
+environment variable is set, the OpenCelliD adapter is queried for real tower
+metadata (only reachable on a machine with internet + valid key).
 """
 import os
 import hashlib

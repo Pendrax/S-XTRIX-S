@@ -1,6 +1,6 @@
 """Backend tests for NEW iteration-4 features:
   A) Real-time GPS: GET /api/gps/live (gpsd fallback), POST /api/points source=gps
-  B) Capture / grgsm_livemon endpoints + existing GSMTAP live streamer
+  B) Capture / grgsm_livemon endpoints
 """
 import os
 import time
@@ -95,34 +95,3 @@ class TestLivemon:
         r2 = requests.post(f"{API}/sessions/{demo_session_id}/livemon/stop", timeout=10)
         assert r1.status_code == 200 and r2.status_code == 200
         assert r2.json()["running"] is False
-
-
-class TestSimulatedGsmtapLive:
-    def test_simulated_live_start_status_stop(self, demo_session_id):
-        # ensure clean state
-        requests.post(f"{API}/sessions/{demo_session_id}/live/stop", timeout=10)
-        # Start the session engine so observations flow (streamer only pushes NEW obs)
-        session_was_running = False
-        sinfo = requests.get(f"{API}/sessions/{demo_session_id}", timeout=10).json()
-        if sinfo.get("status") != "running":
-            requests.post(f"{API}/sessions/{demo_session_id}/start", timeout=10)
-        else:
-            session_was_running = True
-        try:
-            r = requests.post(f"{API}/sessions/{demo_session_id}/live/start",
-                              json={"host": "127.0.0.1", "port": 4729}, timeout=10)
-            assert r.status_code == 200, r.text
-            assert r.json()["running"] is True
-            # scan engine produces obs every ~2s, streamer polls every 1s
-            time.sleep(8)
-            st = requests.get(f"{API}/sessions/{demo_session_id}/live/status", timeout=10)
-            assert st.status_code == 200
-            d = st.json()
-            assert d["running"] is True
-            assert d.get("packets_sent", 0) > 0, f"No packets in 8s. state={d}"
-            stop = requests.post(f"{API}/sessions/{demo_session_id}/live/stop", timeout=10)
-            assert stop.status_code == 200
-            assert stop.json()["running"] is False
-        finally:
-            if not session_was_running:
-                requests.post(f"{API}/sessions/{demo_session_id}/stop", timeout=10)

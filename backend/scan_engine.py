@@ -1,9 +1,8 @@
-"""Passive scan simulation + correlation engine.
+"""Passive scan + correlation engine.
 
-The engine exposes a hardware-adapter abstraction. In this environment a
-`MockRTLSDR` adapter synthesises realistic passive GSM observations. On a real
-Ubuntu host with an RTL-SDR the same interface would be backed by gr-gsm output
-(see `importers.py` for the parsing side already used by file import).
+The engine drives a real RTL-SDR through gr-gsm (`grgsm_scanner`) — see
+`RealRTLSDR`. There is no simulated data source: a passive scan requires real
+hardware and is blocked otherwise. `importers.py` handles the file-import side.
 """
 import asyncio
 import logging
@@ -164,8 +163,8 @@ class RealRTLSDR:
     """Drives a real RTL-SDR via gr-gsm (grgsm_scanner) for passive GSM cell scan.
 
     Runs grgsm_scanner per configured band each sweep and parses the detected
-    cells into the same observation schema used by the simulator, so the whole
-    downstream pipeline (cells / events / PCAP / map) is identical.
+    cells into the shared observation schema, so the whole downstream pipeline
+    (cells / events / PCAP / map) is identical.
     """
 
     def __init__(self, session: dict, point: dict):

@@ -43,10 +43,6 @@ export const api = {
   artifacts: (id) => client.get(`/sessions/${id}/artifacts`).then((r) => r.data),
   downloadUrl: (artifactId) => `${API}/artifacts/${artifactId}/download`,
 
-  liveStart: (id, body) => client.post(`/sessions/${id}/live/start`, body).then((r) => r.data),
-  liveStop: (id) => client.post(`/sessions/${id}/live/stop`).then((r) => r.data),
-  liveStatus: (id) => client.get(`/sessions/${id}/live/status`).then((r) => r.data),
-
   gpsLive: () => client.get("/gps/live").then((r) => r.data),
   captureTools: () => client.get("/capture/tools").then((r) => r.data),
   livemonStart: (id, body) => client.post(`/sessions/${id}/livemon/start`, body).then((r) => r.data),

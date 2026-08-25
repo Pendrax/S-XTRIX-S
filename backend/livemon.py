@@ -5,8 +5,8 @@ GSM ARFCN/frequency and streams the demodulated GSMTAP signalling to UDP
 127.0.0.1:4729, where Wireshark (filter `gsmtap`) can dissect it live.
 
 SCOPE: broadcast/signalling only (same as gr-gsm). No user-plane decoding.
-In this cloud environment there is no RTL-SDR nor gr-gsm, so start is blocked;
-the simulator's GSMTAP UDP streamer (server.LiveStreamer) remains available.
+Requires a real RTL-SDR + gr-gsm locally; start is blocked otherwise. The
+frames streamed to UDP 127.0.0.1:4729 are captured live by `capture.py`.
 """
 import asyncio
 import shutil

@@ -17,7 +17,7 @@ from models import (Session, SessionCreate, MeasurementPoint, MeasurementPointCr
                     Artifact)
 from scan_engine import manager, ingest_observation, detect_rtlsdr, hardware_ready
 from importers import parse_content
-from pcap import write_pcap, build_gsmtap, _wrap_udp_ip_eth, GSMTAP_PORT
+from pcap import write_pcap, GSMTAP_PORT
 from gsm_decoder import decode_gsmtap, transcribe_cell, transcript_line, cell_transcript_text
 from livemon import livemon, livemon_binary
 from capture import capture as gsmtap_capture
@@ -25,7 +25,6 @@ from gsm_decoder import arfcn_band, arfcn_freq_dl
 import integrity as crypto
 import threat as threatmod
 import xtrix
-from net_guard import assert_local_host
 
 logging.basicConfig(level=logging.INFO,
                     format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
@@ -344,81 +343,6 @@ async def download_artifact(artifact_id: str):
     if not path.exists():
         raise HTTPException(404, "Fichier absent")
     return FileResponse(str(path), media_type="application/vnd.tcpdump.pcap", filename=art["filename"])
-
-
-# ---------------- Live GSMTAP UDP stream ----------------
-class LiveStreamer:
-    def __init__(self):
-        self._tasks = {}
-        self._state = {}
-
-    def status(self, session_id):
-        st = self._state.get(session_id)
-        running = session_id in self._tasks and not self._tasks[session_id].done()
-        return {"running": running, **(st or {"packets_sent": 0, "host": None, "port": None})}
-
-    async def start(self, session_id, host, port):
-        await self.stop(session_id)
-        self._state[session_id] = {"packets_sent": 0, "host": host, "port": port,
-                                   "last": None, "error": None}
-        self._tasks[session_id] = asyncio.create_task(self._loop(session_id, host, port))
-
-    async def stop(self, session_id):
-        t = self._tasks.pop(session_id, None)
-        if t:
-            t.cancel()
-
-    async def _loop(self, session_id, host, port):
-        sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        last_ts = now_iso()
-        try:
-            while True:
-                obs = await db.observations.find(
-                    {"session_id": session_id, "timestamp": {"$gt": last_ts}}, {"_id": 0}
-                ).sort("timestamp", 1).to_list(200)
-                for i, o in enumerate(obs):
-                    last_ts = o["timestamp"]
-                    g = build_gsmtap(o["arfcn"], int(round(o["power_dbm"])), i * 51,
-                                     o["mcc"], o["mnc"], o["lac"], o["cell_id"])
-                    try:
-                        sock.sendto(g, (host, port))  # raw GSMTAP payload to UDP/4729
-                        self._state[session_id]["packets_sent"] += 1
-                        self._state[session_id]["last"] = last_ts
-                    except Exception as e:
-                        self._state[session_id]["error"] = str(e)
-                await asyncio.sleep(1.0)
-        except asyncio.CancelledError:
-            pass
-        finally:
-            sock.close()
-
-
-live = LiveStreamer()
-
-
-@api.post("/sessions/{session_id}/live/start")
-async def live_start(session_id: str, body: dict = Body(default={})):
-    host = body.get("host", "127.0.0.1")
-    port = int(body.get("port", GSMTAP_PORT))
-    try:
-        assert_local_host(host)  # restrict UDP egress to loopback / private LAN (anti-SSRF)
-    except ValueError as e:
-        raise HTTPException(400, str(e))
-    if not (1 <= port <= 65535):
-        raise HTTPException(400, "port invalide")
-    await live.start(session_id, host, port)
-    return live.status(session_id)
-
-
-@api.post("/sessions/{session_id}/live/stop")
-async def live_stop(session_id: str):
-    await live.stop(session_id)
-    return live.status(session_id)
-
-
-@api.get("/sessions/{session_id}/live/status")
-async def live_status(session_id: str):
-    return live.status(session_id)
 
 
 # ---------------- Real-time GPS (browser posts points; gpsd fallback) ----------------

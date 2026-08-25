@@ -1,6 +1,5 @@
 """Security hardening validation:
    SEC-001 SSRF on /api/xtrix/config
-   SEC-004 UDP egress restriction on /api/sessions/{id}/live/start
    CORS hardening (allow_credentials=False)
    Regression on core GET endpoints
 """
@@ -44,42 +43,6 @@ def test_ssrf_internal_blocked(s, internal_url):
     assert ("interne" in body or "privé" in body or "prive" in body
             or "non autorisé" in body or "non autorise" in body), \
         f"Error message should indicate internal/private target: {r.text}"
-
-
-# ---------------- SEC-004 UDP egress ----------------
-@pytest.fixture(scope="module")
-def temp_session(s):
-    r = s.post(f"{API}/sessions", json={"name": "SEC_egress_test", "bands": ["GSM900"]})
-    assert r.status_code in (200, 201), r.text
-    sid = r.json()["id"]
-    yield sid
-    try:
-        s.post(f"{API}/sessions/{sid}/live/stop")
-    except Exception:
-        pass
-    s.delete(f"{API}/sessions/{sid}")
-
-
-def test_live_start_public_host_rejected(s, temp_session):
-    r = s.post(f"{API}/sessions/{temp_session}/live/start",
-               json={"host": "8.8.8.8", "port": 4729})
-    assert r.status_code == 400, f"Public host should be rejected: {r.status_code} {r.text}"
-
-
-def test_live_start_loopback_accepted(s, temp_session):
-    r = s.post(f"{API}/sessions/{temp_session}/live/start",
-               json={"host": "127.0.0.1", "port": 4729})
-    assert r.status_code == 200, f"Loopback should be accepted: {r.status_code} {r.text}"
-    data = r.json()
-    assert data.get("running") is True, data
-    # stop it immediately
-    s.post(f"{API}/sessions/{temp_session}/live/stop")
-
-
-def test_live_start_invalid_port(s, temp_session):
-    r = s.post(f"{API}/sessions/{temp_session}/live/start",
-               json={"host": "127.0.0.1", "port": 70000})
-    assert r.status_code == 400, f"Invalid port should return 400: {r.status_code} {r.text}"
 
 
 # ---------------- CORS ----------------
