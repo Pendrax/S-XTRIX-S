@@ -15,15 +15,38 @@ info() { echo -e "\033[1;36m➜ $*\033[0m"; }
 ok()   { echo -e "\033[1;32m✔ $*\033[0m"; }
 warn() { echo -e "\033[1;33m⚠ $*\033[0m"; }
 
+# Aide à l'installation de Compose v2 selon le paquet Docker réellement présent :
+# `docker-compose-v2` (dépôt Ubuntu) dépend de docker.io et entre en conflit avec
+# Docker CE, où le plugin s'appelle `docker-compose-plugin`.
+compose_v2_hint() {
+  if dpkg -s docker-ce >/dev/null 2>&1; then
+    echo "   • Docker CE détecté  →  sudo apt install docker-compose-plugin"
+  elif dpkg -s docker.io >/dev/null 2>&1; then
+    echo "   • docker.io détecté  →  sudo apt install docker-compose-v2"
+  else
+    echo "   • Dépôt Ubuntu       →  sudo apt install docker.io docker-compose-v2"
+    echo "   • Docker CE          →  sudo apt install docker-compose-plugin"
+  fi
+  echo "   • Sans apt (toujours valable) :"
+  echo "       sudo mkdir -p /usr/local/lib/docker/cli-plugins"
+  echo "       sudo curl -SL https://github.com/docker/compose/releases/latest/download/docker-compose-linux-\$(uname -m) \\"
+  echo "            -o /usr/local/lib/docker/cli-plugins/docker-compose"
+  echo "       sudo chmod +x /usr/local/lib/docker/cli-plugins/docker-compose"
+}
+
 # 1) Docker + Compose (v2 de préférence, v1 accepté)
 command -v docker >/dev/null 2>&1 || { echo "✘ Docker n'est pas installé. https://docs.docker.com/engine/install/"; exit 1; }
 if docker compose version >/dev/null 2>&1; then
   DC="docker compose"
 elif command -v docker-compose >/dev/null 2>&1; then
   DC="docker-compose"
-  warn "docker-compose v1 détecté (fin de support). Recommandé : sudo apt install docker-compose-v2"
+  warn "docker-compose v1 détecté (fin de support, mais compatible avec ce projet)."
+  echo "   Pour passer à Compose v2, voir la commande adaptée à votre Docker :"
+  compose_v2_hint
 else
-  echo "✘ Docker Compose est requis : sudo apt install docker-compose-v2"; exit 1
+  echo "✘ Docker Compose est requis. Installez-le selon votre Docker :"
+  compose_v2_hint
+  exit 1
 fi
 info "Compose utilisé : $DC"
 

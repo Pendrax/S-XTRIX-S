@@ -1,0 +1,44 @@
+{
+  "summary": "Iteration 14 — re-validated docker-compose-v2/docker.io conflict fix (static) and confirmed full non-regression backend + frontend + real GSMTAP ingestion. Static: docker-up.sh and update.sh both pass bash -n, compose_v2_hint() is defined lines 21-35 / 24-38 (BEFORE its first use at lines 45,48 / 46,49), runs cleanly with neither docker-ce nor docker.io installed and prints the 3 variants + the manual method. Both scripts use $DC everywhere; literals 'docker compose'/'docker-compose' appear only inside the detection block. The v1 warning fires only in the elif branch. docker-compose.yml still: version '3.8', no ${VAR:-} nor ${VAR:?} interpolation, no ipc key, backend keeps privileged=true, shm_size=2gb, volume /dev/bus/usb, port 8001 and XTRIX_SECRET_KEY: \"${XTRIX_SECRET_KEY}\". DOCKER.md contains the 2 mandatory troubleshooting rows (docker-compose-plugin + Dépend: docker.io). Backend: /api/version=1.6.0, /api/hardware, /api/capture/frames, /api/capture/si, /api/capture/alerts, /api/diagnostics/radio all 200. Session cycle OK (POST /sessions, /points, GET global /cells?session_id, /events?session_id, session /summary, /threats, /spectrum, POST /export/pcap returns 400 as expected on empty session, DELETE 200). Pytest backend: 52 passed / 15 skipped / 0 failed (the 3 legacy scan-test failures reported in iter11-13 are gone — fixtures now fall back to the first non-empty session). Custom real-ingestion scripts on UDP 127.0.0.1:4729 all PASS end-to-end: test_gsmtap_ingest (2 obs, 2 cells, ingest counter OK), test_si_neighbours_cipher (bit map 0 / range 512 / variable bit map / SI2 voisins / SI3 CRO 24 dB & T3212 / SI4 LAI / Cipher Mode Command A5/0 & A5/3 decoded, /capture/si + broadcast + menace no_encryption + forced_reselection), test_sdcch_a5_alert (script patch UDP_SERVER port swap OK, SDCCH endpoints reject with 400 without RTL-SDR, single A5/0 alert on ARFCN 44 + no_encryption critical event), test_review_fixes (anti-fabrication: no default point, power_dbm null with signal=0, avg_power not polluted, transcript has no gsmtap_hex, no fake Frame Number, section 'Mesures radio observées' present, real DL frequency in transcript stream). Frontend: all 9 routes (/, /map, /threats, /capture, /decode, /replay, /spectrum, /community) load with 0 console errors; version-badge shows 'v1.6.0' in grey (rgb 161,161,170 on rgb 28,28,31); Capture page Y order confirmed: radio-diagnostics 105 → si-observed 237 → sdcch-capture 371 → frame-rate 534 → ingest-switch 535. DB purge done: /capture/ingest disabled, /capture/frames cleared, only the pre-existing 'S XTRIX — Temps réel' session remains.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {"ui_bugs": [], "integration_issues": [], "design_issues": []},
+  "docker_static_validation": {
+    "docker_up_sh_bash_n": "OK",
+    "update_sh_bash_n": "OK",
+    "compose_v2_hint_defined_before_use": true,
+    "compose_v2_hint_runs_clean_no_docker": true,
+    "dc_variable_everywhere": true,
+    "v1_warning_only_in_v1_branch": true,
+    "yaml_parse": "OK",
+    "version": "3.8",
+    "no_default_interpolation": true,
+    "no_ipc_key": true,
+    "backend_privileged": true,
+    "backend_shm_size": "2gb",
+    "backend_usb_volume": "/dev/bus/usb:/dev/bus/usb",
+    "backend_port": "8001:8001",
+    "xtrix_secret_key_env": "${XTRIX_SECRET_KEY}",
+    "docker_md_plugin_row": true,
+    "docker_md_depend_dockerio_row": true
+  },
+  "test_report_links": [
+    "/app/test_reports/pytest/iter14.xml",
+    "/app/backend/tests/",
+    "/app/tests/test_gsmtap_ingest.py",
+    "/app/tests/test_si_neighbours_cipher.py",
+    "/app/tests/test_sdcch_a5_alert.py",
+    "/app/tests/test_review_fixes.py"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "server.py still exceeds 700 lines (already noted in earlier iterations) — modular split still recommended, not a blocker.",
+    "compose_v2_hint() is duplicated verbatim in docker-up.sh and update.sh; if a third install script is ever added, factor it into a shared /app/scripts/lib.sh sourced by both."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "100% (52/52 executed, 15 skipped by design, 0 failed)", "frontend": "100% (9/9 routes, 0 console errors)"},
+  "test_credentials": "N/A (no auth in app)",
+  "seed_data_creation": "None — every custom test script creates a transient session and DELETEs it. /capture/ingest disabled and /capture/frames cleared at the end. Only the pre-existing 'S XTRIX — Temps réel' session remains in Mongo.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "docker-compose v1/v2 + docker.io conflict fix confirmed static-only (this pod has no docker/apt). Real ingestion path via UDP 127.0.0.1:4729 is validated end-to-end by /app/tests/*.py — run with API=$REACT_APP_BACKEND_URL python3 tests/<file>.py. All 4 scripts purge their own data. Backend pytest is now fully green (fixtures fall back to first non-empty session). Anti-fabrication rules verified: no default point, power_dbm null when signal=0, no gsmtap_hex/Frame Number in transcript."
+}
