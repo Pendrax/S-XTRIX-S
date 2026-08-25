@@ -1,0 +1,47 @@
+{
+  "summary": "Frontend-only validation of the new 'Carte du balayage' feature on /map (v1.6.3). Used page.route to intercept GET **/sweep/status and return a running sweep whose results contain the ARFCN of the 3 real cells of the 'S XTRIX — Temps réel' session. All 8 test items from the request PASS with zero console errors across the 9 routes.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "DELETE /api/points/{id}", "issue": "Endpoint does not exist — only DELETE /api/sessions/{id} removes points transitively. Not blocking the reviewed feature; noted because the review asked to delete the test point 'si l'API le permet'. Cleaned up directly in MongoDB."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "test_report_links": [],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "MapCells.jsx is 397 lines — still within limits, but the GPS auto-arm/watchPosition/gpsd logic (~60 lines) could be extracted into a useLiveGps hook to keep the page focused on the sweep-map wiring.",
+    "sweepCells filter uses (started_at||0)-5 as the 'discovered since' threshold — with started_at=0 (as suggested in the review) this collapses to '>=-5', i.e. every cell counts. Works for the interception test, but consider guarding against started_at=0 in real runs (backend already sets it to time.time() when a sweep starts, so fine in practice).",
+    "No DELETE /api/points/{id} route: the UI has no delete-point control today, so it's fine, but if a future task adds one, the backend endpoint will need to be added."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "N/A (not tested per request)", "frontend": "100%"},
+  "test_credentials": "Aucune authentification — session pré-existante 'S XTRIX — Temps réel' (id f30b9da1-6603-48f8-bc67-a5738a7a3978, 3 cellules ARFCN 0/975/60 sans est_lat).",
+  "seed_data_creation": "Ajout temporaire d'un point 'TEST_POINT_iter16' pour vérifier le flux add-point puis suppression directe en Mongo (l'API ne propose pas DELETE /points/{id}).",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "Route interception recipe: await page.route('**/sweep/status*', lambda r: r.fulfill(status=200, content_type='application/json', body=json.dumps(payload))) BEFORE page.goto. Payload must include running=true, cycles, index, queue_len, current{arfcn,freq_mhz,frames,elapsed_s,dwell_s}, started_at=0, results=[{arfcn,frames,last_visit,...}, ...] with ARFCN taken from GET /api/cells. The threat legend uses data-testid='map-threat-legend', banner='map-sweep-banner', banner state='map-sweep-state', warning='map-sweep-nopos', GPS='gps-toggle', color-mode buttons='color-mode-threat'/'color-mode-operator', filter='sweep-only-toggle', BAL badges='cell-sweep-badge-{cell_key}'. react-leaflet does NOT propagate data-testid onto MapContainer — use '.leaflet-container'.",
+  "evidence": {
+    "version_badge": "v1.6.3 (gray, text-muted-foreground border-border) — no 'MAJ requise' red banner",
+    "default_color_mode": "'Menace' button active (border-signal-active text-signal-active bg-signal-active/10); operator button muted",
+    "threat_legend_text": "Niveau de menace | Critique | Élevé | Moyen | Faible | Aucun (5 niveaux)",
+    "sweep_banner_text": "Balayage en direct · tour 3 · ARFCN 975 · 925.2 MHz · 42 trame(s) · 2/3 · 3 cellule(s) découverte(s) · 3 ARFCN actifs",
+    "sweep_nopos": "3 cellule(s) découverte(s) sans position — aucune coordonnée n'est inventée.",
+    "gps_auto_activation": "gps-toggle data-state='checked' after sweep interception + toast displayed",
+    "cell_items_threat_mode": "3 items showing 'Aucun' label (threat) instead of confidence %",
+    "cell_items_operator_mode": "same 3 items showing '35%' confidence (pct restored)",
+    "top_right_indicator": "'couleur = menace' -> 'couleur = opérateur' toggles correctly",
+    "sweep_only_label": "'Découvertes du balayage (3)' — filter keeps 3 items and BAL badges",
+    "bal_badges": 3,
+    "search": "'67890' filters list from 3 -> 1 item",
+    "cell_click_detail_panel": "opens (role=dialog present)",
+    "add_point_flow": "toast 'Point de mesure ajouté' + counter 0 points -> 1 points, POST /points 200, GET /sessions/{id}/points contains it",
+    "route_console_errors": {"/": 0, "/map": 0, "/threats": 0, "/capture": 0, "/decode": 0, "/replay": 0, "/spectrum": 0, "/community": 0, "/timeline": 0},
+    "shared_mapview_non_regression": "/threats and /community both render .leaflet-container without console errors"
+  },
+  "rca of the issue": "N/A — no bugs found."
+}

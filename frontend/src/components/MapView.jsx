@@ -20,6 +20,15 @@ function flagIcon(color, crit) {
   });
 }
 
+function pingIcon(color) {
+  return L.divIcon({
+    className: "",
+    html: `<div class="sweep-ping" style="--pc:${color}"></div>`,
+    iconSize: [26, 26],
+    iconAnchor: [13, 13],
+  });
+}
+
 function Recenter({ center }) {
   const map = useMap();
   useEffect(() => {
@@ -75,7 +84,7 @@ function MapAutoSize() {
   return null;
 }
 
-export function MapView({ cells = [], points = [], onSelect, center, livePos, gpsTrack = [], follow, colorByKey = null, threatFlags = [], heatPoints = null }) {
+export function MapView({ cells = [], points = [], onSelect, center, livePos, gpsTrack = [], follow, colorByKey = null, threatFlags = [], heatPoints = null, pings = [] }) {
   const c = center || (livePos ? [livePos.lat, livePos.lon] : (points[0] ? [points[0].lat, points[0].lon] : [48.8566, 2.3522]));
 
   return (
@@ -155,6 +164,11 @@ export function MapView({ cells = [], points = [], onSelect, center, livePos, gp
           </Popup>
         </CircleMarker>
       );})}
+
+      {pings.filter((p) => p.lat && p.lon).map((p) => (
+        <Marker key={`ping-${p.cell_key}`} position={[p.lat, p.lon]} icon={pingIcon(p.color)}
+          interactive={false} zIndexOffset={-100} />
+      ))}
 
       {threatFlags.filter((t) => t.lat && t.lon).map((t) => (
         <Marker key={`flag-${t.cell_key}`} position={[t.lat, t.lon]}

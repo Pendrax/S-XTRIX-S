@@ -5,17 +5,18 @@ import { useSession } from "@/context/SessionContext";
 import { EmptyState } from "@/components/common";
 import { MapView } from "@/components/MapView";
 import { CellDetailPanel } from "@/components/CellDetailPanel";
-import { operatorColor, confidenceColor, fmtDbm } from "@/lib/format";
+import { operatorColor, confidenceColor, fmtDbm, threatColor, THREAT_META } from "@/lib/format";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Slider } from "@/components/ui/slider";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { MapPinPlus, MagnifyingGlass, NavigationArrow } from "@phosphor-icons/react";
+import { MapPinPlus, MagnifyingGlass, NavigationArrow, ArrowsClockwise, WarningCircle } from "@phosphor-icons/react";
 import { toast } from "sonner";
 
 const OPERATORS = ["Orange", "SFR", "Free Mobile", "Bouygues Telecom"];
+const LEVEL_ORDER = ["critique", "eleve", "moyen", "faible", "aucun"];
 
 function haversine(a, b, c, d) {
   const R = 6371000, p1 = a * Math.PI / 180, p2 = c * Math.PI / 180;
@@ -36,6 +37,8 @@ export default function MapCells() {
   const [panelOpen, setPanelOpen] = useState(false);
   const [center, setCenter] = useState(null);
   const [addPt, setAddPt] = useState({ lat: "", lon: "", name: "" });
+  const [colorMode, setColorMode] = useState("threat");
+  const [sweepOnly, setSweepOnly] = useState(false);
 
   // Real-time GPS
   const [gpsOn, setGpsOn] = useState(false);
@@ -60,6 +63,49 @@ export default function MapCells() {
   const { data: points = [] } = useQuery({
     queryKey: ["points", id], queryFn: () => api.getPoints(id), enabled: !!id, refetchInterval: 5000,
   });
+  const { data: sweep } = useQuery({
+    queryKey: ["sweep", id], queryFn: () => api.sweepStatus(id), enabled: !!id, refetchInterval: 1500,
+  });
+  const { data: threatData } = useQuery({
+    queryKey: ["threats", id], queryFn: () => api.sessionThreats(id), enabled: !!id, refetchInterval: 5000,
+  });
+
+  // ---- Threat colouring + live sweep discoveries ----
+  const threats = threatData?.threats || [];
+  const levelByKey = useMemo(
+    () => Object.fromEntries(threats.map((t) => [t.cell_key, t.level])), [threats]);
+  const colorByKey = useMemo(() => (colorMode === "threat"
+    ? Object.fromEntries(threats.map((t) => [t.cell_key, threatColor(t.level)])) : null),
+    [colorMode, threats]);
+  const threatFlags = useMemo(() => (colorMode === "threat"
+    ? threats.filter((t) => t.level !== "aucun" && t.est_lat).map((t) => ({
+      lat: t.est_lat, lon: t.est_lon, color: threatColor(t.level), crit: t.level === "critique",
+      label: THREAT_META[t.level].label, score: t.score, cell_key: t.cell_key,
+      operator: t.operator, cell_id: t.cell_id, arfcn: t.arfcn,
+    })) : []), [colorMode, threats]);
+
+  const sweepHits = useMemo(() => {
+    const m = {};
+    (sweep?.results || []).forEach((r) => { if (r.frames) m[r.arfcn] = r; });
+    return m;
+  }, [sweep]);
+  const cellColor = (c) => (colorMode === "threat"
+    ? threatColor(levelByKey[c.cell_key]) : operatorColor(c.operator));
+  const sweepCells = useMemo(() => {
+    const since = (sweep?.started_at || 0) - 5;
+    return cells.filter((c) => sweepHits[c.arfcn] && c.last_seen
+      && new Date(c.last_seen).getTime() / 1000 >= since);
+  }, [cells, sweepHits, sweep?.started_at]);
+  const shownCells = sweepOnly ? sweepCells : cells;
+  const sweepKeys = useMemo(() => new Set(sweepCells.map((c) => c.cell_key)), [sweepCells]);
+  const pings = useMemo(() => {
+    const now = Date.now() / 1000;
+    return sweepCells
+      .filter((c) => c.est_lat && c.est_lon && now - (sweepHits[c.arfcn]?.last_visit || 0) < 45)
+      .map((c) => ({ cell_key: c.cell_key, lat: c.est_lat, lon: c.est_lon, color: cellColor(c) }));
+  }, [sweepCells, sweepHits, colorMode, levelByKey]); // eslint-disable-line
+  const sweepNoPos = sweepCells.filter((c) => !c.est_lat).length;
+  const sweepRunning = !!sweep?.running;
 
   const addPointM = useMutation({
     mutationFn: (b) => api.addPoint(b),
@@ -128,6 +174,18 @@ export default function MapCells() {
     if (gpsd?.available) onLivePos(gpsd.lat, gpsd.lon, gpsd.accuracy_m, "gpsd");
   }, [gpsd]); // eslint-disable-line
 
+  // A cell can only be placed on the map if a measurement point exists: turn the
+  // live position on by itself as soon as a sweep starts (no coordinate is ever invented).
+  const gpsAutoArmed = useRef(false);
+  useEffect(() => {
+    if (!sweepRunning) { gpsAutoArmed.current = false; return; }
+    if (!gpsOn && !gpsAutoArmed.current) {
+      gpsAutoArmed.current = true;
+      setGpsOn(true);
+      toast.message("Position temps réel activée — sans elle les cellules découvertes n'ont pas de position");
+    }
+  }, [sweepRunning]); // eslint-disable-line
+
   const mapCenter = useMemo(() => center, [center]);
 
   if (!active) return <EmptyState />;
@@ -165,17 +223,42 @@ export default function MapCells() {
             </div>
             <Slider data-testid="filter-confidence" value={[minConf]} onValueChange={(v) => setMinConf(v[0])} min={0} max={0.95} step={0.05} />
           </div>
+          <div className="flex items-center gap-1" data-testid="color-mode">
+            <span className="text-[10px] uppercase tracking-wider text-muted-foreground mr-auto">Couleur</span>
+            {[["threat", "Menace"], ["operator", "Opérateur"]].map(([v, l]) => (
+              <button key={v} data-testid={`color-mode-${v}`} onClick={() => setColorMode(v)}
+                className={`text-[10px] px-2 py-0.5 rounded-sm border transition-colors ${colorMode === v
+                  ? "border-signal-active text-signal-active bg-signal-active/10"
+                  : "border-border text-muted-foreground hover:text-foreground"}`}>
+                {l}
+              </button>
+            ))}
+          </div>
+          <label className="flex items-center gap-2 text-[10px] text-muted-foreground cursor-pointer">
+            <Switch checked={sweepOnly} onCheckedChange={setSweepOnly} className="scale-90"
+              data-testid="sweep-only-toggle" />
+            <ArrowsClockwise size={12} className={sweepRunning ? "text-signal-active animate-spin" : ""} />
+            Découvertes du balayage ({sweepCells.length})
+          </label>
         </div>
 
         <ScrollArea className="flex-1">
           <div className="p-2 space-y-1" data-testid="cell-list">
-            {cells.length === 0 && <div className="text-xs text-muted-foreground text-center py-6">Aucune cellule</div>}
-            {cells.map((c) => (
+            {shownCells.length === 0 && (
+              <div className="text-xs text-muted-foreground text-center py-6">
+                {sweepOnly ? "Aucune découverte du balayage" : "Aucune cellule"}
+              </div>
+            )}
+            {shownCells.map((c) => (
               <button key={c.cell_key} data-testid={`cell-item-${c.cell_key}`} onClick={() => open(c.cell_key)}
                 className="w-full text-left px-2 py-1.5 rounded-sm hover:bg-white/5 border border-transparent hover:border-border transition-colors">
                 <div className="flex items-center gap-2">
-                  <span className="w-2 h-2 rounded-full shrink-0" style={{ background: operatorColor(c.operator) }} />
+                  <span className="w-2 h-2 rounded-full shrink-0" style={{ background: cellColor(c) }} />
                   <span className="text-xs font-medium truncate">{c.operator}</span>
+                  {sweepKeys.has(c.cell_key) && (
+                    <span className="text-[9px] mono px-1 rounded-sm border border-signal-active/40 text-signal-active shrink-0"
+                      data-testid={`cell-sweep-badge-${c.cell_key}`}>BAL</span>
+                  )}
                   <span className={`ml-auto text-[9px] mono px-1 rounded-sm ${c.status === "active" ? "text-signal-trusted" : "text-signal-alert"}`}>
                     {c.status === "active" ? "●" : "○"}
                   </span>
@@ -184,7 +267,13 @@ export default function MapCells() {
                   <span>CID {c.cell_id}</span>
                   <span>A{c.arfcn}</span>
                   <span>{fmtDbm(c.avg_power)}</span>
-                  <span className="ml-auto" style={{ color: confidenceColor(c.confidence) }}>{(c.confidence * 100).toFixed(0)}%</span>
+                  {colorMode === "threat" && levelByKey[c.cell_key] ? (
+                    <span className="ml-auto" style={{ color: threatColor(levelByKey[c.cell_key]) }}>
+                      {THREAT_META[levelByKey[c.cell_key]].label}
+                    </span>
+                  ) : (
+                    <span className="ml-auto" style={{ color: confidenceColor(c.confidence) }}>{(c.confidence * 100).toFixed(0)}%</span>
+                  )}
                 </div>
               </button>
             ))}
@@ -204,11 +293,12 @@ export default function MapCells() {
 
       {/* Map */}
       <div className="flex-1 relative min-w-0">
-        <MapView cells={cells} points={points} onSelect={open} center={mapCenter}
-          livePos={livePos} gpsTrack={gpsTrack} follow={gpsOn} />
+        <MapView cells={shownCells} points={points} onSelect={open} center={mapCenter}
+          livePos={livePos} gpsTrack={gpsTrack} follow={gpsOn}
+          colorByKey={colorByKey} threatFlags={threatFlags} pings={pings} />
 
         {/* Real-time GPS control */}
-        <div className="absolute top-3 left-3 z-[500] bg-black/70 backdrop-blur-md border border-border rounded-sm px-3 py-2.5 w-56" data-testid="gps-control">
+        <div className="absolute top-3 left-14 z-[500] bg-black/70 backdrop-blur-md border border-border rounded-sm px-3 py-2.5 w-56" data-testid="gps-control">
           <div className="flex items-center gap-2">
             <NavigationArrow size={15} weight={gpsOn ? "fill" : "regular"} className={gpsOn ? "text-signal-active" : "text-muted-foreground"} />
             <span className="text-xs font-medium flex-1">Position temps réel</span>
@@ -233,8 +323,71 @@ export default function MapCells() {
         </div>
 
         <div className="absolute top-3 right-3 z-[500] bg-black/60 backdrop-blur-md border border-border rounded-sm px-3 py-2 text-[10px] mono text-muted-foreground pointer-events-none">
-          {cells.length} cellules · {points.length} points · taille = confiance
+          {shownCells.length} cellules · {points.length} points · taille = confiance
+          {colorMode === "threat" ? " · couleur = menace" : " · couleur = opérateur"}
         </div>
+
+        {/* Live sweep banner (read-only) */}
+        {(sweepRunning || sweepCells.length > 0) && (
+          <div className="absolute bottom-3 left-3 z-[500] bg-black/70 backdrop-blur-md border border-border rounded-sm px-3 py-2.5 w-[290px]"
+            data-testid="map-sweep-banner">
+            <div className="flex items-center gap-2">
+              <ArrowsClockwise size={14} className={sweepRunning ? "text-signal-active animate-spin" : "text-muted-foreground"} />
+              <span className="text-xs font-medium flex-1">Balayage en direct</span>
+              <span className="text-[10px] mono text-muted-foreground" data-testid="map-sweep-state">
+                {sweepRunning ? `tour ${(sweep?.cycles || 0) + 1}` : "arrêté"}
+              </span>
+            </div>
+            {sweep?.current && (
+              <>
+                <div className="mt-1.5 flex items-center gap-2 text-[10px] mono">
+                  <span className="text-signal-active">ARFCN {sweep.current.arfcn}</span>
+                  <span className="text-muted-foreground">{sweep.current.freq_mhz} MHz</span>
+                  <span className={sweep.current.frames ? "text-signal-trusted" : "text-muted-foreground"}>
+                    {sweep.current.frames} trame(s)
+                  </span>
+                  <span className="ml-auto text-muted-foreground">
+                    {(sweep.index ?? 0) + 1}/{sweep.queue_len}
+                  </span>
+                </div>
+                <div className="mt-1 h-1 bg-surface-elevated rounded-sm overflow-hidden">
+                  <div className="h-full bg-signal-active transition-all duration-500"
+                    style={{ width: `${Math.min(100, Math.round((sweep.current.elapsed_s / (sweep.current.dwell_s || 1)) * 100))}%` }} />
+                </div>
+              </>
+            )}
+            <div className="mt-1.5 text-[10px] mono text-muted-foreground">
+              {sweepCells.length} cellule(s) découverte(s) · {Object.keys(sweepHits).length} ARFCN actifs
+            </div>
+            {sweepNoPos > 0 && (
+              <div className="mt-1.5 flex items-start gap-1.5 text-[10px] leading-snug text-signal-warning"
+                data-testid="map-sweep-nopos">
+                <WarningCircle size={13} className="mt-0.5 shrink-0" />
+                <span className="flex-1">
+                  {sweepNoPos} cellule(s) découverte(s) sans position — aucune coordonnée n'est inventée.
+                </span>
+                {!gpsOn && (
+                  <Button size="sm" data-testid="map-sweep-gps-btn" onClick={() => setGpsOn(true)}
+                    className="h-6 px-2 rounded-sm text-[10px] shrink-0">Activer</Button>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Threat colour legend */}
+        {colorMode === "threat" && (
+          <div className="absolute bottom-8 right-3 z-[500] bg-black/70 backdrop-blur-md border border-border rounded-sm px-2.5 py-2 space-y-1"
+            data-testid="map-threat-legend">
+            <div className="text-[9px] uppercase tracking-wider text-muted-foreground">Niveau de menace</div>
+            {LEVEL_ORDER.map((l) => (
+              <div key={l} className="flex items-center gap-1.5 text-[10px] mono text-muted-foreground">
+                <span className="w-2 h-2 rounded-full" style={{ background: THREAT_META[l].color }} />
+                {THREAT_META[l].label}
+              </div>
+            ))}
+          </div>
+        )}
       </div>
 
       <CellDetailPanel cellKey={selected} open={panelOpen} onOpenChange={setPanelOpen} />
