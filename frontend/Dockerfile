@@ -9,8 +9,8 @@ WORKDIR /app/frontend
 ENV CI=false \
     GENERATE_SOURCEMAP=false
 
-COPY package.json yarn.lock ./
-RUN yarn install --frozen-lockfile
+COPY package.json ./
+RUN yarn install
 
 COPY . .
 ARG REACT_APP_BACKEND_URL=http://localhost:8001
