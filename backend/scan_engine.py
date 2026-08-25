@@ -6,6 +6,8 @@ Ubuntu host with an RTL-SDR the same interface would be backed by gr-gsm output
 (see `importers.py` for the parsing side already used by file import).
 """
 import asyncio
+import logging
+import os
 import shutil
 import subprocess
 from typing import Dict, Optional
@@ -16,6 +18,8 @@ from importers import parse_grgsm
 
 LOST_THRESHOLD_S = 12
 POWER_SHIFT_DB = 12
+
+log = logging.getLogger("scan_engine")
 
 BANDS = {
     "GSM900": (1, 124, lambda a: round(935.2 + 0.2 * (a - 1), 3)),
@@ -172,22 +176,42 @@ class RealRTLSDR:
 
     async def sweep(self) -> list:
         out = []
+        env = {**os.environ, "PYTHONUNBUFFERED": "1"}
         for band in self.bands:
             cmd = ["grgsm_scanner", "-b", band]
             if self.gain and str(self.gain).lower() != "auto":
                 cmd += ["-g", str(self.gain)]
             proc = None
+            found = 0
             try:
                 proc = await asyncio.create_subprocess_exec(
-                    *cmd, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
-                stdout, _ = await asyncio.wait_for(proc.communicate(), timeout=180)
-                out.extend(parse_grgsm(stdout.decode(errors="ignore")))
+                    *cmd, stdout=asyncio.subprocess.PIPE,
+                    stderr=asyncio.subprocess.PIPE, env=env)
+                loop = asyncio.get_event_loop()
+                deadline = loop.time() + 150
+                while True:
+                    remaining = deadline - loop.time()
+                    if remaining <= 0:
+                        break
+                    try:
+                        line = await asyncio.wait_for(proc.stdout.readline(), timeout=remaining)
+                    except asyncio.TimeoutError:
+                        break
+                    if not line:
+                        break  # EOF : grgsm_scanner a terminé le balayage
+                    rows = parse_grgsm(line.decode(errors="ignore"))
+                    out.extend(rows)
+                    found += len(rows)
                 self.errors = 0
-            except Exception:
+                log.info("grgsm_scanner band=%s -> %d cellule(s)", band, found)
+            except Exception as e:
                 self.errors += 1
-                if proc:
+                log.warning("grgsm_scanner erreur (band=%s): %s", band, e)
+            finally:
+                if proc and proc.returncode is None:
                     try:
                         proc.kill()
+                        await proc.wait()
                     except Exception:
                         pass
         return out
