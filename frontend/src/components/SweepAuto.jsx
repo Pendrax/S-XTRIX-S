@@ -7,6 +7,7 @@ import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { ArrowsClockwise, Play, Stop, LockKeyOpen } from "@phosphor-icons/react";
+import { freqToArfcn } from "@/lib/gsm";
 import { toast } from "sonner";
 
 const BANDS = [
@@ -23,10 +24,24 @@ export const SweepAuto = ({ sessionId }) => {
   const [source, setSource] = useState("auto");
   const [band, setBand] = useState("GSM900");
   const [seed, setSeed] = useState("");
+  const [freqs, setFreqs] = useState("");
+  const [fStart, setFStart] = useState("935");
+  const [fEnd, setFEnd] = useState("940");
+  const [fStep, setFStep] = useState("200");
   const [dwell, setDwell] = useState("20");
   const [mode, setMode] = useState("loop");
   const [skipSilent, setSkipSilent] = useState(true);
   const [sdcchAuto, setSdcchAuto] = useState(true);
+
+  const parseFreqs = (s) => s.split(/[^0-9.,]+/).filter(Boolean)
+    .map((v) => parseFloat(v.replace(",", "."))).filter((v) => Number.isFinite(v));
+  const freqList = parseFreqs(freqs);
+  const freqPreview = freqList.map((f) => freqToArfcn(f)).filter(Boolean);
+  const rangeCount = (() => {
+    const a = parseFloat(fStart), b = parseFloat(fEnd), st = parseFloat(fStep);
+    if (![a, b, st].every(Number.isFinite) || st <= 0) return 0;
+    return Math.min(500, Math.floor((Math.abs(b - a) * 1000) / st) + 1);
+  })();
 
   const { data: st } = useQuery({
     queryKey: ["sweep", sessionId], queryFn: () => api.sweepStatus(sessionId),
@@ -37,6 +52,10 @@ export const SweepAuto = ({ sessionId }) => {
     mutationFn: () => api.sweepStart(sessionId, {
       source, band: source === "band" ? band : undefined,
       arfcns: seed.split(/[^0-9]+/).filter(Boolean).map(Number),
+      freqs: source === "freqs" ? freqList : undefined,
+      freq_start: source === "range" ? parseFloat(fStart) : undefined,
+      freq_end: source === "range" ? parseFloat(fEnd) : undefined,
+      freq_step_khz: source === "range" ? parseFloat(fStep) : undefined,
       dwell_s: Number(dwell), mode, skip_silent: skipSilent, sdcch_auto: sdcchAuto,
     }),
     onSuccess: (s) => { toast.success(`Balayage lancé · ${s.queue_len} ARFCN en file`); qc.invalidateQueries({ queryKey: ["sweep", sessionId] }); },
@@ -74,7 +93,8 @@ export const SweepAuto = ({ sessionId }) => {
           l'enchaîne d'un ARFCN à l'autre et note ce qui a été capté (cellule, voisins, chiffrement).
           En mode <b>auto</b>, la file se construit sur du <b>réel</b> — canaux déjà observés
           <span className="text-foreground/70"> + voisins décodés dans les SI2</span> — et s'étend de proche
-          en proche à chaque découverte.
+          en proche à chaque découverte. Tu peux aussi saisir des <b>fréquences à la main</b> (MHz) ou une
+          <b> plage</b> : chaque fréquence est ramenée à son canal GSM (grille de 200 kHz).
         </p>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -85,11 +105,13 @@ export const SweepAuto = ({ sessionId }) => {
             <SelectContent>
               <SelectItem value="auto">Auto · observés + voisins</SelectItem>
               <SelectItem value="band">Bande complète</SelectItem>
-              <SelectItem value="manual">Liste manuelle</SelectItem>
+              <SelectItem value="manual">Liste manuelle (ARFCN)</SelectItem>
+              <SelectItem value="freqs">Liste de fréquences (MHz)</SelectItem>
+              <SelectItem value="range">Plage de fréquences (MHz)</SelectItem>
             </SelectContent>
           </Select>
 
-          {source === "band" ? (
+          {source === "band" && (
             <Select value={band} onValueChange={setBand} disabled={running}>
               <SelectTrigger className="h-8 w-[220px] rounded-sm text-xs" data-testid="sweep-band">
                 <SelectValue />
@@ -98,7 +120,24 @@ export const SweepAuto = ({ sessionId }) => {
                 {BANDS.map((b) => <SelectItem key={b.v} value={b.v}>{b.l}</SelectItem>)}
               </SelectContent>
             </Select>
-          ) : (
+          )}
+          {source === "freqs" && (
+            <Input data-testid="sweep-freqs" value={freqs} onChange={(e) => setFreqs(e.target.value)}
+              disabled={running} className="h-8 w-[240px] rounded-sm text-xs mono"
+              placeholder="925.2, 943.8, 1842.6" />
+          )}
+          {source === "range" && (
+            <div className="flex items-center gap-1">
+              <Input data-testid="sweep-freq-start" value={fStart} onChange={(e) => setFStart(e.target.value)}
+                disabled={running} className="h-8 w-[86px] rounded-sm text-xs mono" placeholder="début" />
+              <span className="text-[10px] text-muted-foreground">→</span>
+              <Input data-testid="sweep-freq-end" value={fEnd} onChange={(e) => setFEnd(e.target.value)}
+                disabled={running} className="h-8 w-[86px] rounded-sm text-xs mono" placeholder="fin" />
+              <Input data-testid="sweep-freq-step" value={fStep} onChange={(e) => setFStep(e.target.value)}
+                disabled={running} className="h-8 w-[74px] rounded-sm text-xs mono" placeholder="kHz" />
+            </div>
+          )}
+          {(source === "auto" || source === "manual") && (
             <Input data-testid="sweep-arfcns" value={seed} onChange={(e) => setSeed(e.target.value)}
               disabled={running} className="h-8 w-[190px] rounded-sm text-xs mono"
               placeholder={source === "manual" ? "44, 62, 75" : "ARFCN d'amorce (option.)"} />
@@ -136,6 +175,29 @@ export const SweepAuto = ({ sessionId }) => {
             </Button>
           )}
         </div>
+
+        {source === "freqs" && freqs.trim() && (
+          <div className="text-[10px] mono" data-testid="sweep-freqs-hint">
+            {freqPreview.length > 0 ? (
+              <span className="text-signal-active">
+                {freqPreview.map((h) => `${h.freqMhz} MHz → ARFCN ${h.arfcn}`).join(" · ")}
+              </span>
+            ) : null}
+            {freqList.length > freqPreview.length && (
+              <span className="text-signal-warning">
+                {freqPreview.length > 0 ? " · " : ""}
+                {freqList.length - freqPreview.length} fréquence(s) hors grille GSM seront ignorées
+              </span>
+            )}
+          </div>
+        )}
+        {source === "range" && (
+          <div className="text-[10px] mono text-muted-foreground" data-testid="sweep-range-hint">
+            {rangeCount > 0
+              ? `${rangeCount} fréquence(s) balayée(s) · ~${Math.round(rangeCount * (Number(dwell) + 3) / 60)} min par tour`
+              : "plage invalide"}
+          </div>
+        )}
 
         <div className="flex flex-wrap items-center gap-4">
           <label className="flex items-center gap-2 text-[11px] text-muted-foreground cursor-pointer">

@@ -183,6 +183,42 @@ def test_device_busy_helper_ignores_own_holder():
         DEVICE_HOLDERS.clear()
 
 
+def test_sweep_from_hand_typed_frequencies():
+    """Fréquences saisies à la main → canaux GSM (grille 200 kHz), hors grille refusé."""
+    lm, cap = FakeLivemon(), FakeCapture()
+    mgr = _install(lm, cap)
+    from scan_engine import DEVICE_HOLDERS
+    DEVICE_HOLDERS.clear()
+
+    async def run(**kw):
+        st = await mgr.start("sess", dwell_s=60, mode="loop", **kw)
+        await mgr.stop()
+        return st
+
+    st = asyncio.run(run(source="freqs", freqs=[943.8, 900.0, 925.2]))
+    assert st["queue"] == [44, 975], st["queue"]
+    joined = " ".join(st["log"])
+    assert "943.8 MHz → ARFCN 44" in joined and "hors grille" in joined, joined
+
+    st = asyncio.run(run(source="range", freq_start=935, freq_end=935.6, freq_step_khz=200))
+    assert st["queue"] == [0, 1, 2, 3], st["queue"]
+    assert "plage 935 → 935.6 MHz" in " ".join(st["log"]), st["log"]
+
+    for kw, msg in (({"source": "freqs", "freqs": []}, "Liste de fréquences requise"),
+                    ({"source": "freqs", "freqs": [900.0]}, "grille GSM"),
+                    ({"source": "range", "freq_start": 935}, "Plage de fréquences requise"),
+                    ({"source": "range", "freq_start": 935, "freq_end": 936,
+                      "freq_step_khz": 0}, "Pas de balayage invalide"),
+                    ({"source": "range", "freq_start": 2500, "freq_end": 2501}, "Aucun canal GSM")):
+        err = None
+        try:
+            asyncio.run(mgr.start("sess", dwell_s=5, **kw))
+        except RuntimeError as e:
+            err = str(e)
+        assert err and msg in err, f"{kw} → {err}"
+    DEVICE_HOLDERS.clear()
+
+
 def test_sweep_stop_releases_device():
     lm, cap = FakeLivemon(), FakeCapture(active={50: 2})
     mgr = _install(lm, cap)

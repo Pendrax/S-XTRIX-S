@@ -29,6 +29,34 @@ SI_MSG_TYPES = {0x19: "System Information Type 1", 0x1a: "System Information Typ
                 0x02: "System Information Type 2bis", 0x03: "System Information Type 2ter"}
 
 
+_DL_GRIDS = (  # (arfcn_min, arfcn_max, f0_mhz, arfcn_base) — downlink, 3GPP TS 45.005
+    (0, 124, 935.0, 0),       # P-GSM900 (+ ARFCN 0 of E-GSM)
+    (955, 1023, 935.0, 1024),  # E-GSM / R-GSM extension
+    (128, 251, 869.2, 128),    # GSM850
+    (512, 885, 1805.2, 512),   # DCS1800
+)
+
+
+def arfcn_from_freq_dl(freq_mhz, tol_khz: float = 100.0):
+    """Nearest downlink ARFCN for a frequency, or None if off every GSM grid."""
+    try:
+        f = float(freq_mhz)
+    except (TypeError, ValueError):
+        return None
+    best = None
+    for lo, hi, f0, base in _DL_GRIDS:
+        n = int(round((f - f0) / 0.2)) + base
+        if not lo <= n <= hi:
+            continue
+        off = abs(arfcn_freq_dl(n) - f) * 1000.0
+        if off <= tol_khz and (best is None or off < best[1]):
+            best = (n, off)
+    if best is None:
+        return None
+    return {"arfcn": best[0], "freq_mhz": arfcn_freq_dl(best[0]),
+            "band": arfcn_band(best[0]), "offset_khz": round(best[1], 1)}
+
+
 def arfcn_band(arfcn: int) -> str:
     if 1 <= arfcn <= 124:
         return "P-GSM900"

@@ -15,7 +15,7 @@ import time
 from collections import deque
 
 from capture import capture
-from gsm_decoder import arfcn_freq_dl
+from gsm_decoder import arfcn_freq_dl, arfcn_from_freq_dl
 from livemon import livemon, livemon_binary
 from scan_engine import DEVICE_HOLDERS
 
@@ -29,16 +29,47 @@ MAX_QUEUE = 500
 _START_OVERHEAD_S = 3  # livemon start/stop cost, for the ETA
 
 
+def arfcns_from_freqs(freqs) -> tuple:
+    """Map hand-entered frequencies (MHz) to their GSM channel. Returns (arfcns, notes).
+
+    GSM only exists on the 200 kHz grid: a frequency is snapped to its channel
+    (the offset is reported) and anything off every grid is refused, never guessed.
+    """
+    arfcns, notes = [], []
+    for f in freqs or []:
+        hit = arfcn_from_freq_dl(f)
+        if not hit:
+            notes.append(f"{f} MHz : hors grille GSM → ignorée")
+            continue
+        arfcns.append(hit["arfcn"])
+        notes.append(f"{f} MHz → ARFCN {hit['arfcn']} ({hit['band']}"
+                     + (f", écart {hit['offset_khz']} kHz)" if hit["offset_khz"] else ")"))
+    return arfcns, notes
+
+
+def range_freqs(start_mhz, end_mhz, step_khz=200.0) -> list:
+    """Frequencies of a manual sweep range (bounds included)."""
+    start, end = float(start_mhz), float(end_mhz)
+    step = max(50.0, min(2000.0, float(step_khz))) / 1000.0
+    if end < start:
+        start, end = end, start
+    out, f = [], start
+    while f <= end + 1e-9 and len(out) < MAX_QUEUE:
+        out.append(round(f, 4))
+        f += step
+    return out
+
+
 def build_queue(source: str, band, seed, snapshot: list) -> list:
     """ARFCNs to visit. `auto` = observed + decoded neighbours (+ optional seed)."""
     if source == "band":
         base = list(BANDS.get(band) or [])
-    elif source == "manual":
-        base = list(seed or [])
-    else:
+    elif source == "auto":
         base = list(seed or [])
         base += [r["arfcn"] for r in snapshot if r.get("arfcn") is not None]
         base += [a for r in snapshot for a in (r.get("neighbours") or [])]
+    else:  # manual / freqs / range → exactly what was asked for
+        base = list(seed or [])
     out = sorted({int(a) for a in base if 0 <= int(a) <= 1023})
     return out[:MAX_QUEUE]
 
@@ -79,7 +110,8 @@ class SweepManager:
     # ---------- control ----------
     async def start(self, session_id, source="auto", band=None, arfcns=None, dwell_s=20,
                     mode="loop", skip_silent=True, silent_after_s=8, sdcch_auto=False,
-                    sdcch_seconds=20, gain=None):
+                    sdcch_seconds=20, gain=None, freqs=None, freq_start=None,
+                    freq_end=None, freq_step_khz=200):
         if self._task is not None and not self._task.done():
             raise RuntimeError("Un balayage est déjà en cours")
         if not livemon_binary():
@@ -87,12 +119,32 @@ class SweepManager:
         if DEVICE_HOLDERS:
             raise RuntimeError(f"Clé RTL-SDR occupée par : {', '.join(sorted(DEVICE_HOLDERS))} "
                                "— arrêtez le scan / la capture SDCCH d'abord")
-        if source not in ("auto", "band", "manual"):
+        if source not in ("auto", "band", "manual", "freqs", "range"):
             raise RuntimeError(f"Source de balayage invalide : {source}")
         if source == "band" and band not in BANDS:
             raise RuntimeError(f"Bande inconnue : {band} (attendu : {', '.join(BANDS)})")
         seed = [int(a) for a in (arfcns or []) if 0 <= int(a) <= 1023]
-        if source == "manual" and not seed:
+        notes = []
+        if source == "freqs":
+            if not freqs:
+                raise RuntimeError("Liste de fréquences requise (en MHz)")
+            seed, notes = arfcns_from_freqs(freqs)
+            if not seed:
+                raise RuntimeError("Aucune fréquence sur la grille GSM (canaux de 200 kHz) : "
+                                   + " ; ".join(notes[:3]))
+        elif source == "range":
+            if freq_start is None or freq_end is None:
+                raise RuntimeError("Plage de fréquences requise (début et fin en MHz)")
+            if not 50 <= float(freq_step_khz) <= 2000:
+                raise RuntimeError(f"Pas de balayage invalide : {freq_step_khz} kHz "
+                                   "(attendu entre 50 et 2000 kHz, 200 kHz = grille GSM)")
+            band_freqs = range_freqs(freq_start, freq_end, freq_step_khz)
+            seed, notes = arfcns_from_freqs(band_freqs)
+            if not seed:
+                raise RuntimeError(f"Aucun canal GSM entre {freq_start} et {freq_end} MHz")
+            notes = [f"plage {freq_start} → {freq_end} MHz · pas {freq_step_khz} kHz · "
+                     f"{len(band_freqs)} fréquence(s) → {len(set(seed))} canal/canaux"]
+        elif source == "manual" and not seed:
             raise RuntimeError("Liste d'ARFCN requise en mode manuel")
         dwell_s = max(5, min(300, int(dwell_s)))
         queue = build_queue(source, band, seed, capture.si_snapshot())
@@ -114,6 +166,8 @@ class SweepManager:
                        "gain": gain, "queue": queue, "started_at": time.time()}
         capture.set_ingest(session_id)
         DEVICE_HOLDERS.add("sweep")
+        for n in notes[:12]:
+            self._say(n)
         self._say(f"balayage démarré · {len(queue)} ARFCN · {dwell_s} s par canal · "
                   f"{'boucle' if self._state['mode'] == 'loop' else 'un passage'}")
         self._task = asyncio.create_task(self._run(session_id))

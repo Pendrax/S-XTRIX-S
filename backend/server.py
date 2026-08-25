@@ -537,7 +537,11 @@ async def sweep_start(session_id: str, body: dict = Body(default={})):
                                  silent_after_s=body.get("silent_after_s", 8),
                                  sdcch_auto=body.get("sdcch_auto", False),
                                  sdcch_seconds=body.get("sdcch_seconds", 20),
-                                 gain=body.get("gain"))
+                                 gain=body.get("gain"),
+                                 freqs=body.get("freqs"),
+                                 freq_start=body.get("freq_start"),
+                                 freq_end=body.get("freq_end"),
+                                 freq_step_khz=body.get("freq_step_khz", 200))
     except Exception as e:
         raise HTTPException(400, str(e))
     return st

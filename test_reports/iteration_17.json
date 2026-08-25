@@ -1,0 +1,23 @@
+{
+  "summary": "Independent validation of v1.6.5 manual-frequency-input feature. Backend: created /app/backend/tests/test_freq_input_iter17.py (11 tests, all pass) covering POST /livemon/start with freq_mhz + arfcn + off-grid freq (all 400, none 500/422), POST /sweep/start with source=freqs/range/missing-list/missing-bounds/unknown (all 400), GET status endpoints (200 running=false), and /api/version=1.6.5. Frontend: exhaustive Playwright run on /capture — freq→ARFCN hints (943.8→44 P-GSM900, 925.2→975 E-GSM900, 1842.6→699 DCS1800, 869.2→128 GSM850, 943.85→44 with 50 kHz offset), off-grid warning at 900 MHz, mutual exclusion arfcn↔freq, recent freqs (empty→missing, then localStorage seeded 2 items→shortcuts displayed and clicking populates cap-freq), SweepAuto sources 'freqs' (hint shows both mapped ARFCN + '1 hors grille' warning) and 'range' (defaults 935/940/200 → 26 freqs ~10 min, end=936 → 6 freqs ~2 min, step=0 or empty end → 'plage invalide'). Non-regression: 9 routes load with 0 console errors each, version-badge='v1.6.5' gray on every route, /capture cards (radio-diagnostics, si-observed, sdcch-capture, live-frames-card, ingest-switch, cap-export-pcap) and /map (color-mode-threat/operator, sweep-only-toggle, map-threat-legend) all present.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {"ui_bugs": [], "integration_issues": [], "design_issues": []},
+  "test_report_links": [
+    "/app/backend/tests/test_freq_input_iter17.py",
+    "/app/test_reports/pytest/iter17.xml"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "Capture.jsx is 315 lines and Capture page mixes livemon control + GSMTAP frames + points + ingest + PCAP export; could extract the LivemonCard into its own component to keep the page under 200 lines and to isolate the new freq/ARFCN mutual-exclusion logic for unit testing.",
+    "sweeper.range_freqs clamps step_khz to [50,2000] silently — this means the UI can send step=0 and get a 'valid' 200 kHz sweep. The UI already refuses step=0 client-side via sweep-range-hint='plage invalide', but the backend should probably raise instead of clamping to keep client/server contracts aligned (currently harmless because hw is always 400 here).",
+    "arfcn_from_freq_dl and the JS freqToArfcn duplicate the DL grid; consider generating the JS grid from the Python source at build time to prevent future drift (e.g. exporting a JSON asset)."
+  ],
+  "updated_files": ["/app/backend/tests/test_freq_input_iter17.py"],
+  "success_rate": {"backend": "100% (11/11)", "frontend": "100% (all Playwright checks pass)"},
+  "test_credentials": "Aucune authentification. Session pré-existante 'S XTRIX — Temps réel' utilisée pour /capture ; une session TEST_iter17 a été créée puis supprimée par les tests backend (fixture module scope).",
+  "seed_data_creation": "Aucune donnée persistante ajoutée. localStorage['sdr_recent_freqs'] écrit côté navigateur uniquement pour valider le rendu des raccourcis (non partagé entre sessions).",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "Manual freq input is fully wired: (1) cap-freq input with data-testid cap-freq-hint (green when on-grid, orange warning when off-grid, muted when only cap-arfcn filled); (2) recent freqs persisted in localStorage['sdr_recent_freqs'] max 6; (3) SweepAuto sources 'freqs' shows sweep-freqs input + sweep-freqs-hint, 'range' shows sweep-freq-start/end/step + sweep-range-hint. Backend endpoints POST /sessions/{id}/livemon/start accept {freq_mhz} OR {arfcn}; POST /sessions/{id}/sweep/start accepts {source: 'freqs'|'range', freqs, freq_start, freq_end, freq_step_khz}. Every hardware-triggering call returns HTTP 400 (RTL-SDR absent) — this is the EXPECTED behaviour in the cloud pod. shadcn Select: click SelectTrigger, wait 500 ms, then click 'div[role=option]:has-text(...)' with force=True.",
+  "rca of the issue": "N/A — no bugs found."
+}

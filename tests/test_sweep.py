@@ -17,9 +17,9 @@ import time
 import requests
 
 sys.path.insert(0, "/app/backend")
-from gsm_decoder import arfcn_freq_dl  # noqa: E402
+from gsm_decoder import arfcn_freq_dl, arfcn_from_freq_dl  # noqa: E402
 from pcap import build_gsmtap  # noqa: E402
-from sweeper import BANDS, MAX_QUEUE, build_queue  # noqa: E402
+from sweeper import BANDS, MAX_QUEUE, arfcns_from_freqs, build_queue, range_freqs  # noqa: E402
 
 API = os.environ["API"] + "/api"
 FAIL = []
@@ -57,6 +57,38 @@ check("ARFCN 1023 → 934.8 MHz", arfcn_freq_dl(1023) == 934.8, str(arfcn_freq_d
 check("ARFCN 0 → 935.0 MHz", arfcn_freq_dl(0) == 935.0, str(arfcn_freq_dl(0)))
 check("ARFCN 700 (DCS) → 1842.8 MHz", arfcn_freq_dl(700) == 1842.8, str(arfcn_freq_dl(700)))
 
+# ---------- 2b. fréquence saisie à la main → canal GSM ----------
+print("\n2b) Fréquence manuelle → canal GSM")
+
+
+def hit(f):
+    return arfcn_from_freq_dl(f) or {}
+
+
+check("943.8 MHz → ARFCN 44 P-GSM900",
+      hit(943.8).get("arfcn") == 44 and hit(943.8)["band"] == "P-GSM900" and hit(943.8)["offset_khz"] == 0,
+      str(hit(943.8)))
+check("925.2 MHz → ARFCN 975 (E-GSM)", hit(925.2).get("arfcn") == 975, str(hit(925.2)))
+check("1842.6 MHz → ARFCN 699 DCS1800",
+      hit(1842.6).get("arfcn") == 699 and hit(1842.6)["band"] == "DCS1800", str(hit(1842.6)))
+check("869.2 MHz → ARFCN 128 GSM850", hit(869.2).get("arfcn") == 128, str(hit(869.2)))
+check("935.0 MHz → ARFCN 0", hit(935.0).get("arfcn") == 0, str(hit(935.0)))
+check("943.85 MHz → canal 44, écart 50 kHz",
+      hit(943.85).get("arfcn") == 44 and hit(943.85)["offset_khz"] == 50.0, str(hit(943.85)))
+check("900.0 MHz hors grille → None", arfcn_from_freq_dl(900.0) is None, str(hit(900.0)))
+check("texte non numérique → None", arfcn_from_freq_dl("abc") is None, "")
+a, notes = arfcns_from_freqs([943.8, 900.0, 925.2])
+check("liste manuelle : hors grille ignorée", a == [44, 975] and len(notes) == 3, f"{a} / {notes}")
+check("note explicite pour la fréquence ignorée",
+      any("hors grille" in n for n in notes), str(notes))
+rf = range_freqs(935, 936, 200)
+check("plage 935→936 MHz pas 200 kHz = 6 fréquences",
+      rf == [935.0, 935.2, 935.4, 935.6, 935.8, 936.0], str(rf))
+check("plage inversée tolérée", range_freqs(936, 935, 200) == rf, "")
+check("plage plafonnée", len(range_freqs(935, 1000, 200)) <= MAX_QUEUE, "")
+ra, _ = arfcns_from_freqs(rf)
+check("plage → canaux 0..5", ra == [0, 1, 2, 3, 4, 5], str(ra))
+
 # ---------- 3. endpoints ----------
 print("\n3) Endpoints de balayage")
 s = requests.post(f"{API}/sessions", json={"name": "TEST SWEEP"}).json()
@@ -69,6 +101,12 @@ r = requests.post(f"{API}/sessions/{sid}/sweep/start", json={"source": "band", "
 check("start refusé sans matériel (400)", r.status_code == 400, f"{r.status_code} {r.text[:90]}")
 r = requests.post(f"{API}/sessions/{sid}/sweep/start", json={"source": "nawak"})
 check("source invalide refusée (400)", r.status_code == 400, str(r.status_code))
+r = requests.post(f"{API}/sessions/{sid}/sweep/start", json={"source": "freqs", "freqs": [943.8]})
+check("balayage par fréquences refusé sans matériel (400)", r.status_code == 400,
+      f"{r.status_code} {r.text[:80]}")
+r = requests.post(f"{API}/sessions/{sid}/sweep/start",
+                  json={"source": "range", "freq_start": 935, "freq_end": 936})
+check("balayage par plage refusé sans matériel (400)", r.status_code == 400, str(r.status_code))
 r = requests.post(f"{API}/sessions/unknown-session/sweep/start", json={})
 check("session inconnue → 404", r.status_code == 404, str(r.status_code))
 st = requests.post(f"{API}/sessions/{sid}/sweep/stop").json()

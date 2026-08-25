@@ -8,6 +8,7 @@ import { SiObserved } from "@/components/SiObserved";
 import { SdcchCapture } from "@/components/SdcchCapture";
 import { SweepAuto } from "@/components/SweepAuto";
 import { fmtBytes, copyToClipboard } from "@/lib/format";
+import { arfcnToFreq, arfcnBand, freqToArfcn } from "@/lib/gsm";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -33,7 +34,19 @@ export default function Capture() {
   const id = active?.id;
   const qc = useQueryClient();
   const [arfcn, setArfcn] = useState("");
+  const [freq, setFreq] = useState("");
   const [gain, setGain] = useState("auto");
+  const [recentFreqs, setRecentFreqs] = useState(() => {
+    try { return JSON.parse(localStorage.getItem("sdr_recent_freqs") || "[]"); } catch { return []; }
+  });
+
+  const freqHit = freq.trim() ? freqToArfcn(freq.replace(",", ".")) : null;
+  const arfcnFreq = arfcn.trim() ? arfcnToFreq(arfcn) : null;
+  const pushRecent = (mhz) => {
+    const next = [mhz, ...recentFreqs.filter((f) => f !== mhz)].slice(0, 6);
+    setRecentFreqs(next);
+    localStorage.setItem("sdr_recent_freqs", JSON.stringify(next));
+  };
 
   const { data: tools } = useQuery({ queryKey: ["capture-tools"], queryFn: api.captureTools, refetchInterval: 15000 });
   const { data: livemon } = useQuery({ queryKey: ["livemon", id], queryFn: () => api.livemonStatus(id), enabled: !!id, refetchInterval: 2000 });
@@ -77,7 +90,14 @@ export default function Capture() {
 
   const lmOn = livemon?.running;
   const lmM = useMutation({
-    mutationFn: () => lmOn ? api.livemonStop(id) : api.livemonStart(id, { arfcn: arfcn ? parseInt(arfcn) : undefined, gain }),
+    mutationFn: () => {
+      if (lmOn) return api.livemonStop(id);
+      const mhz = freq.trim() ? parseFloat(freq.replace(",", ".")) : null;
+      if (mhz) pushRecent(mhz);
+      return api.livemonStart(id, mhz
+        ? { freq_mhz: mhz, gain }
+        : { arfcn: arfcn ? parseInt(arfcn) : undefined, gain });
+    },
     onSuccess: () => { qc.invalidateQueries({ queryKey: ["livemon", id] }); toast[lmOn ? "info" : "success"](lmOn ? "grgsm_livemon arrêté" : "grgsm_livemon démarré"); },
     onError: (e) => toast.error(e?.response?.data?.detail || "Impossible de démarrer grgsm_livemon"),
   });
@@ -187,15 +207,21 @@ export default function Capture() {
             badge={lmOn ? "EN COURS" : (tools?.livemon_available ? "PRÊT" : "INDISPONIBLE")}
             badgeColor={lmOn ? "#10B981" : (tools?.livemon_available ? "#06B6D4" : "#EF4444")}>
             <p className="text-[11px] text-muted-foreground mb-3">
-              Lance <span className="mono">grgsm_livemon_headless</span> sur un ARFCN et pousse le vrai GSMTAP vers Wireshark. Nécessite un RTL-SDR + gr-gsm en local.
+              Lance <span className="mono">grgsm_livemon_headless</span> sur un <b>ARFCN</b> ou une <b>fréquence saisie à la main</b> (MHz) et pousse le vrai GSMTAP vers Wireshark. Nécessite un RTL-SDR + gr-gsm en local.
             </p>
             {!tools?.hardware_ready && (
               <div className="mb-3 text-[11px] text-signal-alert bg-signal-alert/10 border border-signal-alert/30 rounded-sm px-2 py-1.5" data-testid="livemon-unavailable">
                 Matériel RTL-SDR absent dans cet environnement — disponible en local Ubuntu.
               </div>
             )}
-            <div className="flex items-center gap-2 mb-3">
-              <Input data-testid="cap-arfcn" value={arfcn} onChange={(e) => setArfcn(e.target.value)} placeholder="ARFCN (ex: 45)" className="h-8 bg-surface-elevated border-border rounded-sm mono text-xs w-28" />
+            <div className="flex items-center gap-2 mb-1.5">
+              <Input data-testid="cap-arfcn" value={arfcn}
+                onChange={(e) => { setArfcn(e.target.value); if (e.target.value) setFreq(""); }}
+                placeholder="ARFCN (ex: 45)" className="h-8 bg-surface-elevated border-border rounded-sm mono text-xs w-28" />
+              <span className="text-[10px] text-muted-foreground">ou</span>
+              <Input data-testid="cap-freq" value={freq}
+                onChange={(e) => { setFreq(e.target.value); if (e.target.value) setArfcn(""); }}
+                placeholder="MHz (ex: 943.8)" className="h-8 bg-surface-elevated border-border rounded-sm mono text-xs w-32" />
               <Input data-testid="cap-gain" value={gain} onChange={(e) => setGain(e.target.value)} placeholder="gain" className="h-8 bg-surface-elevated border-border rounded-sm mono text-xs w-20" />
               <Button data-testid="cap-livemon-toggle" size="sm" onClick={() => lmM.mutate()}
                 disabled={!tools?.hardware_ready && !lmOn}
@@ -203,6 +229,33 @@ export default function Capture() {
                 {lmOn ? <><Stop size={14} weight="fill" /> Stop</> : <><Play size={14} weight="fill" /> Lancer</>}
               </Button>
             </div>
+            <div className="mono text-[10px] mb-2 min-h-[14px]" data-testid="cap-freq-hint">
+              {freq.trim() ? (freqHit ? (
+                <span className="text-signal-active">
+                  {parseFloat(freq.replace(",", "."))} MHz ↔ ARFCN {freqHit.arfcn} · {freqHit.band}
+                  {freqHit.offsetKhz ? ` · écart ${freqHit.offsetKhz} kHz du centre du canal` : ""}
+                </span>
+              ) : (
+                <span className="text-signal-warning">
+                  hors grille GSM (canaux de 200 kHz) — la capture est lancée quand même, aucune trame n'est probable
+                </span>
+              )) : arfcn.trim() ? (
+                <span className="text-muted-foreground">
+                  {arfcnFreq ? `ARFCN ${parseInt(arfcn)} ↔ ${arfcnFreq} MHz · ${arfcnBand(arfcn)}` : `ARFCN ${arfcn} hors plage GSM`}
+                </span>
+              ) : null}
+            </div>
+            {recentFreqs.length > 0 && (
+              <div className="flex items-center gap-1.5 flex-wrap mb-3" data-testid="cap-recent-freqs">
+                <span className="text-[10px] uppercase tracking-wider text-muted-foreground">Récentes</span>
+                {recentFreqs.map((f) => (
+                  <button key={f} data-testid={`cap-recent-${f}`} onClick={() => { setFreq(String(f)); setArfcn(""); }}
+                    className="mono text-[10px] px-1.5 py-0.5 rounded-sm border border-border text-muted-foreground hover:text-signal-active hover:border-signal-active/50 transition-colors">
+                    {f}
+                  </button>
+                ))}
+              </div>
+            )}
             <div className="mono text-[11px] text-muted-foreground">
               {lmOn ? <>PID {livemon.pid} · {livemon.freq_mhz} MHz → {livemon.target}</> : "Processus inactif"}
             </div>
