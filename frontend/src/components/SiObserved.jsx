@@ -29,7 +29,7 @@ export const SiObserved = () => {
         <p className="text-[11px] text-muted-foreground px-3 py-6 text-center leading-relaxed">
           Rien encore décodé. Les listes de voisins (BA list) viennent des trames <b>SI2 / SI2bis / SI2ter</b>,
           les paramètres de cellule des <b>SI3 / SI4</b>. Le chiffrement <b>A5</b> n'est jamais diffusé sur le BCCH :
-          il n'apparaît que si une trame <b>Cipher Mode Command</b> (SDCCH) est capturée.
+          utilisez la <b>Capture SDCCH</b> ci-dessous pour l'observer réellement.
         </p>
       ) : (
         <>

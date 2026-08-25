@@ -13,6 +13,7 @@ import shutil
 from collections import deque
 
 from gsm_decoder import arfcn_freq_dl
+from grgsm_apps import prepare
 from scan_engine import DEVICE_HOLDERS
 
 GSMTAP_PORT = 4729
@@ -61,6 +62,10 @@ class LivemonManager:
         cmd = [binary, "-f", f"{freq_mhz}M"]
         if gain and str(gain).lower() != "auto":
             cmd += ["-g", str(gain)]
+        # grgsm_livemon also binds UDP 4729 (its own GSMTAP sink server) which
+        # clashes with our live listener → run a copy with that port moved.
+        argv, patch = prepare(binary)
+        cmd = argv + cmd[1:]
         proc = await asyncio.create_subprocess_exec(
             *cmd, stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.PIPE)
         dq = deque(maxlen=80)
@@ -70,7 +75,7 @@ class LivemonManager:
         DEVICE_HOLDERS.add("livemon")
         self._state[sid] = {"arfcn": arfcn, "freq_mhz": freq_mhz, "gain": gain,
                             "target": f"127.0.0.1:{GSMTAP_PORT}", "pid": proc.pid,
-                            "cmd": " ".join(cmd)}
+                            "cmd": " ".join(cmd), "patched": patch.get("patched", False)}
         # Surface an immediate crash (device busy, missing bindings…) instead of
         # reporting a "started" process that already died.
         await asyncio.sleep(2.5)

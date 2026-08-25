@@ -77,6 +77,10 @@ export const api = {
   captureIngest: (session_id, enabled) =>
     client.post("/capture/ingest", { session_id, enabled }).then((r) => r.data),
   captureSi: () => client.get("/capture/si").then((r) => r.data),
+  captureAlerts: () => client.get("/capture/alerts").then((r) => r.data),
+  sdcchStart: (id, payload) => client.post(`/sessions/${id}/sdcch/start`, payload).then((r) => r.data),
+  sdcchStop: (id) => client.post(`/sessions/${id}/sdcch/stop`).then((r) => r.data),
+  sdcchStatus: (id) => client.get(`/sessions/${id}/sdcch/status`).then((r) => r.data),
 
   captureFrames: (since = 0) => client.get("/capture/frames", { params: { since } }).then((r) => r.data),
   clearCaptureFrames: () => client.post("/capture/frames/clear").then((r) => r.data),

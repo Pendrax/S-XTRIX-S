@@ -47,6 +47,8 @@ class CaptureListener:
         self._last_ing = {}
         self._last_error = None
         self._si = {}
+        self._alerts = deque(maxlen=25)
+        self._cipher_frames = 0
 
     # ---------- ingestion control ----------
     def set_ingest(self, session_id):
@@ -98,10 +100,46 @@ class CaptureListener:
             e[k] = merged
         if l3.get("cell_identity") is not None:
             e["cid"] = l3["cell_identity"]
-        if (l3.get("lai") or {}).get("plmn"):
-            e["plmn"] = l3["lai"]["plmn"]
+        lai = l3.get("lai") or {}
+        if lai.get("plmn"):
+            e["plmn"] = lai["plmn"]
+            e["mcc"], e["mnc"], e["lac"] = lai["mcc"], lai["mnc"], lai["lac"]
         if l3.get("ciphering"):
-            e["ciphering"] = l3["ciphering"]
+            self._cipher_frames += 1
+            if e.get("ciphering") != l3["ciphering"]:
+                e["ciphering"] = l3["ciphering"]
+                if l3["ciphering"] == "A5/0":
+                    self._raise_a5_alert(e)
+
+    def _raise_a5_alert(self, e: dict):
+        """Trafic en clair (A5/0) réellement observé sur cet ARFCN."""
+        alert = {"id": f"a5-{e['arfcn']}-{int(time.time())}", "arfcn": e["arfcn"],
+                 "plmn": e.get("plmn"), "cid": e.get("cid"), "ciphering": "A5/0",
+                 "freq_mhz": e.get("freq_mhz"), "ts": time.time()}
+        self._alerts.append(alert)
+        sid = self._ingest_session
+        if sid:
+            asyncio.create_task(self._emit_a5_event(sid, e, alert))
+
+    async def _emit_a5_event(self, sid: str, e: dict, alert: dict):
+        try:
+            from scan_engine import _emit_event, cell_key
+            ck = ""
+            if all(e.get(k) is not None for k in ("mcc", "mnc", "lac", "cid")):
+                ck = cell_key(e["mcc"], e["mnc"], e["lac"], e["cid"])
+            await _emit_event(sid, "no_encryption", ck, "critical",
+                             f"Trafic NON CHIFFRÉ (A5/0) observé sur ARFCN {e['arfcn']}"
+                             + (f" — {e.get('plmn')} CID {e.get('cid')}" if e.get("plmn") else ""),
+                             {"arfcn": e["arfcn"], "ciphering": "A5/0",
+                              "source": "Cipher Mode Command (SDCCH)"})
+        except Exception as ex:
+            self._last_error = str(ex)
+
+    def alerts(self) -> dict:
+        return {"alerts": list(self._alerts), "cipher_frames": self._cipher_frames}
+
+    def cipher_frames(self) -> int:
+        return self._cipher_frames
 
     def si_snapshot(self) -> list:
         out = []
@@ -228,6 +266,7 @@ class CaptureListener:
             "rate_1s": self._rate(1.0),
             "rate_5s": self._rate(5.0),
             "rate_30s": self._rate(30.0),
+            "cipher_frames": self._cipher_frames,
             "ingest": self.ingest_state(),
         }
 
@@ -235,6 +274,8 @@ class CaptureListener:
         self._frames.clear()
         self._times.clear()
         self._si.clear()
+        self._alerts.clear()
+        self._cipher_frames = 0
         self._seq = 0
         self._total = 0
         self._ingested = 0

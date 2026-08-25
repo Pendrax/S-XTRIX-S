@@ -5,6 +5,7 @@ import { useSession } from "@/context/SessionContext";
 import { EmptyState } from "@/components/common";
 import { RadioDiagnostics } from "@/components/RadioDiagnostics";
 import { SiObserved } from "@/components/SiObserved";
+import { SdcchCapture } from "@/components/SdcchCapture";
 import { fmtBytes, copyToClipboard } from "@/lib/format";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -104,6 +105,7 @@ export default function Capture() {
         <div className="p-4 grid grid-cols-1 lg:grid-cols-2 gap-4 max-w-6xl">
           <RadioDiagnostics sessionId={id} />
           <SiObserved />
+          <SdcchCapture sessionId={id} />
 
           {/* Live GSMTAP frames captured from UDP 4729 */}
           <div className="lg:col-span-2 border border-border bg-surface rounded-sm flex flex-col" data-testid="live-frames-card">

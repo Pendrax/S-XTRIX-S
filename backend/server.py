@@ -22,6 +22,7 @@ from importers import parse_content
 from pcap import write_pcap, GSMTAP_PORT
 from gsm_decoder import decode_gsmtap, transcribe_cell, transcript_line, cell_transcript_text
 from livemon import livemon, livemon_binary
+from sdcch import sdcch
 from capture import capture as gsmtap_capture
 from gsm_decoder import arfcn_band, arfcn_freq_dl
 import integrity as crypto
@@ -442,6 +443,45 @@ async def capture_frames_clear():
 async def capture_si():
     """Observed SI parameters per ARFCN (neighbours, ciphering, CRO, barred…)."""
     return {"arfcns": gsmtap_capture.si_snapshot()}
+
+
+@api.get("/capture/alerts")
+async def capture_alerts():
+    """Immediate A5/0 (unencrypted traffic) alerts from real Cipher Mode frames."""
+    return gsmtap_capture.alerts()
+
+
+# ---------------- SDCCH capture (real A5 ciphering) ----------------
+@api.post("/sessions/{session_id}/sdcch/start")
+async def sdcch_start(session_id: str, body: dict = Body(default={})):
+    if not await db.sessions.find_one({"id": session_id}, {"_id": 0}):
+        raise HTTPException(404, "Session introuvable")
+    if not await asyncio.to_thread(hardware_ready):
+        raise HTTPException(400, "Matériel RTL-SDR absent — la capture SDCCH nécessite "
+                                 "un RTL-SDR local et gr-gsm")
+    if not body.get("arfcn"):
+        raise HTTPException(400, "ARFCN requis")
+    try:
+        st = await sdcch.start(session_id, arfcn=body["arfcn"],
+                               seconds=body.get("seconds", 20),
+                               mode=body.get("mode", "auto"),
+                               timeslots=body.get("timeslots"),
+                               gain=body.get("gain"),
+                               samp_rate=int(body.get("samp_rate", 1000000)))
+    except Exception as e:
+        raise HTTPException(400, str(e))
+    gsmtap_capture.set_ingest(session_id)
+    return st
+
+
+@api.post("/sessions/{session_id}/sdcch/stop")
+async def sdcch_stop(session_id: str):
+    return await sdcch.stop()
+
+
+@api.get("/sessions/{session_id}/sdcch/status")
+async def sdcch_status(session_id: str):
+    return sdcch.status()
 
 
 @api.post("/capture/ingest")

@@ -7,23 +7,48 @@ import { playThreatAlert } from "@/lib/alerts";
 import { THREAT_META } from "@/lib/format";
 
 // Logic-only: watches the active session's threats and fires a sound + visual
-// alert whenever a NEW critical/high Rogue BTS appears (e.g. after a S XTRIX S sync).
+// alert whenever a NEW critical/high Rogue BTS appears (e.g. after a S XTRIX S sync),
+// and whenever unencrypted traffic (A5/0) is really observed on a captured ARFCN.
 export function ThreatAlerts() {
   const { active } = useSession();
   const id = active?.id;
   const running = active?.status === "running";
   const seen = useRef(new Set());
   const primed = useRef(false);
+  const a5Seen = useRef(new Set());
+  const a5Primed = useRef(false);
 
   const { data } = useQuery({
     queryKey: ["threats", id], queryFn: () => api.sessionThreats(id),
     enabled: !!id, refetchInterval: running ? 3000 : 8000,
   });
 
+  const { data: capAlerts } = useQuery({
+    queryKey: ["capture-alerts"], queryFn: api.captureAlerts, refetchInterval: 2500,
+  });
+
   useEffect(() => {
     seen.current = new Set();
     primed.current = false;
   }, [id]);
+
+  useEffect(() => {
+    const list = capAlerts?.alerts || [];
+    if (!a5Primed.current) {
+      list.forEach((a) => a5Seen.current.add(a.id));
+      a5Primed.current = true;
+      return;
+    }
+    const fresh = list.filter((a) => !a5Seen.current.has(a.id));
+    fresh.forEach((a) => {
+      a5Seen.current.add(a.id);
+      toast.error(`TRAFIC EN CLAIR — A5/0 sur ARFCN ${a.arfcn}`, {
+        description: `${a.plmn || "PLMN ?"}${a.cid != null ? ` · CID ${a.cid}` : ""} · ${a.freq_mhz || "?"} MHz — aucun chiffrement annoncé par le réseau`,
+        duration: 12000,
+      });
+    });
+    if (fresh.length) playThreatAlert();
+  }, [capAlerts]);
 
   useEffect(() => {
     if (!data?.threats) return;

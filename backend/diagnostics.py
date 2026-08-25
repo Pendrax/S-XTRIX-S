@@ -10,11 +10,26 @@ import os
 import shutil
 
 from scan_engine import DEVICE_HOLDERS, detect_raw
+from grgsm_apps import prepare
 
 BINARIES = ["rtl_test", "rtl_sdr", "grgsm_scanner", "grgsm_livemon_headless",
-            "grgsm_livemon", "lsusb", "tshark", "wireshark"]
+            "grgsm_livemon", "grgsm_decode", "lsusb", "tshark", "wireshark"]
 
 DVB_MODULES = ("dvb_usb_rtl28xxu", "rtl2832", "rtl2830", "dvb_usb_v2")
+
+
+def _udp_4729_holders() -> list:
+    """Sockets bound to UDP 4729, read from /proc/net/udp (hex port 1279)."""
+    out = []
+    try:
+        with open("/proc/net/udp", "r") as f:
+            for line in f.readlines()[1:]:
+                cols = line.split()
+                if len(cols) > 4 and cols[1].split(":")[1].upper() == "1279":
+                    out.append(f"{cols[1]} uid={cols[7]} inode={cols[9]}")
+    except OSError:
+        pass
+    return out
 
 
 
@@ -186,6 +201,32 @@ async def radio_report() -> dict:
         hints.append("Le module python `grgsm` n'est pas importable par le python système : "
                      "gr-gsm s'est installé dans un répertoire hors sys.path. "
                      "Reconstruisez l'image backend (le Dockerfile force désormais le bon chemin).")
+
+    # 5) GSMTAP UDP port 4729 — gr-gsm binds it too (and would refuse to start)
+    livemon_bin = bins["grgsm_livemon_headless"] or bins["grgsm_livemon"]
+    patch = prepare(livemon_bin)[1] if livemon_bin else {}
+    holders = _udp_4729_holders()
+    checks.append({
+        "key": "gsmtap_port", "label": "Port GSMTAP 4729 — cohabitation avec gr-gsm",
+        "ok": bool(patch.get("patched")) or not holders,
+        "summary": ("script gr-gsm corrigé automatiquement (UDP_SERVER déplacé)"
+                    if patch.get("patched") else
+                    ("port occupé sans correctif possible" if holders else "port libre")),
+        "raw": ("grgsm_livemon/grgsm_decode ouvrent eux aussi un serveur UDP sur 4729 "
+                "(sans SO_REUSEADDR) : si un autre processus écoute ce port, ils s'arrêtent "
+                "immédiatement sur « Address already in use ». L'application lance donc une "
+                "copie corrigée du script.\n\n"
+                f"binaire livemon : {livemon_bin or 'introuvable'}\n"
+                f"correctif appliqué : {patch.get('patched')} "
+                f"(UDP_SERVER → {patch.get('udp_server_port')})\n"
+                f"copie exécutée : {patch.get('path', '—')}\n"
+                f"interpréteur : {patch.get('interpreter', '—')}\n\n"
+                f"sockets UDP liées au port 4729 (/proc/net/udp) : {holders or 'aucune'}"),
+    })
+    if livemon_bin and not patch.get("patched"):
+        hints.append("Le script grgsm_livemon n'a pas pu être corrigé (UDP_SERVER 4729). "
+                     "Si le lancement échoue avec « Address already in use », c'est cette "
+                     "collision de port : signalez-le.")
 
     return {
         "container": os.path.exists("/.dockerenv"),
