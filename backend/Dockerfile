@@ -1,33 +1,33 @@
 # ─────────────────────────────────────────────────────────────────────────────
 # SDR Passive Recon — Backend (FastAPI + radio stack)
 #
-# Base Ubuntu 20.04 = GNU Radio 3.8 (combinaison la plus fiable pour compiler
-# gr-gsm depuis les sources). Le backend n'importe PAS gr-gsm en process : il
-# invoque les binaires `rtl_test` et `grgsm_scanner` via subprocess. On garde
-# donc /usr/bin/python3 (3.8 + bindings GNU Radio) comme python système pour
-# grgsm_scanner, et un venv Python 3.11 dédié (deadsnakes) pour FastAPI.
+# Base Debian Bullseye : GNU Radio 3.8 packagé en `main` (gr-gsm compile de
+# façon fiable) ET Python 3.9 système (suffit pour numpy/pandas/pyjwt → PAS de
+# deadsnakes ni de dépôt "universe" à activer). Le backend n'importe PAS gr-gsm
+# en process : il invoque les binaires `rtl_test` et `grgsm_scanner` via
+# subprocess. On garde donc /usr/bin/python3 (3.9 + bindings GNU Radio) pour
+# grgsm_scanner, et un venv Python dédié (isolé) pour FastAPI.
 # ─────────────────────────────────────────────────────────────────────────────
-FROM ubuntu:20.04
+FROM debian:bullseye-slim
 
 ENV DEBIAN_FRONTEND=noninteractive \
     TZ=Etc/UTC \
     PIP_NO_CACHE_DIR=1
 
-# 1) Radio stack (GNU Radio 3.8, rtl-sdr) + toolchain + Python 3.11 (deadsnakes)
+# 1) Radio stack (GNU Radio 3.8, rtl-sdr) + toolchain + Python 3.9 (système)
 RUN apt-get update && apt-get install -y --no-install-recommends \
-      software-properties-common gnupg ca-certificates curl git \
-    && add-apt-repository -y ppa:deadsnakes/ppa \
-    && apt-get update && apt-get install -y --no-install-recommends \
-      cmake build-essential pkg-config \
+      ca-certificates curl git \
+      cmake autoconf libtool pkg-config build-essential \
       gnuradio gnuradio-dev gr-osmosdr \
       libosmocore-dev libcppunit-dev swig doxygen liblog4cpp5-dev \
       python3-scipy python3-numpy \
       rtl-sdr librtlsdr-dev \
-      python3.11 python3.11-venv python3.11-dev \
+      python3 python3-venv python3-dev python3-pip \
     && rm -rf /var/lib/apt/lists/*
 
 # 2) Compiler gr-gsm depuis les sources (fournit le binaire grgsm_scanner)
 RUN git clone --depth 1 https://gitea.osmocom.org/sdr/gr-gsm /tmp/gr-gsm \
+    && mkdir -p /root/.grc_gnuradio /root/.gnuradio \
     && cd /tmp/gr-gsm && mkdir build && cd build \
     && cmake .. -DCMAKE_INSTALL_PREFIX=/usr \
     && make -j"$(nproc)" \
@@ -35,19 +35,20 @@ RUN git clone --depth 1 https://gitea.osmocom.org/sdr/gr-gsm /tmp/gr-gsm \
     && ldconfig \
     && rm -rf /tmp/gr-gsm
 
-# 3) Dépendances backend dans un venv Python 3.11 ISOLÉ
-#    (ne PAS mettre ce venv sur le PATH global, sinon grgsm_scanner prendrait
-#     python3.11 au lieu du python3.8 qui porte les bindings GNU Radio)
+# 3) Dépendances backend dans un venv ISOLÉ (le venv n'est PAS sur le PATH global
+#    → grgsm_scanner continue d'utiliser le python3 système + bindings GNU Radio).
+#    emergentintegrations (présent dans requirements mais NON utilisé par cette
+#    app) est filtré : inutile et non disponible sur PyPI standard.
 WORKDIR /app/backend
 COPY requirements.txt .
-RUN python3.11 -m venv /opt/venv \
-    && /opt/venv/bin/pip install --upgrade pip \
-    && /opt/venv/bin/pip install -r requirements.txt \
-       --extra-index-url https://d33sy5i8bnduwe.cloudfront.net/simple/
+RUN python3 -m venv /opt/venv \
+    && /opt/venv/bin/pip install --upgrade pip setuptools wheel \
+    && grep -ivE '^emergentintegrations' requirements.txt > /tmp/req.docker.txt \
+    && /opt/venv/bin/pip install -r /tmp/req.docker.txt
 
 COPY . .
 
 EXPOSE 8001
 
-# uvicorn est appelé via le chemin absolu du venv → python3 système reste 3.8
+# uvicorn via le chemin absolu du venv → python3 système reste celui de grgsm_scanner
 CMD ["/opt/venv/bin/uvicorn", "server:app", "--host", "0.0.0.0", "--port", "8001"]

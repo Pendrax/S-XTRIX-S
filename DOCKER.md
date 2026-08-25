@@ -73,11 +73,11 @@ docker compose up --build -d      # reconstruire après modification du code
 | Service | Image / build | Rôle |
 |---|---|---|
 | `mongo` | `mongo:7` | Base de données (volume `mongo-data`) |
-| `backend` | `./backend/Dockerfile` (Ubuntu 20.04 + GNU Radio 3.8 + gr-gsm compilé + venv Python 3.11) | FastAPI (port 8001), invoque `rtl_test` / `grgsm_scanner` |
+| `backend` | `./backend/Dockerfile` (Debian Bullseye + GNU Radio 3.8 + gr-gsm compilé + venv Python 3.9) | FastAPI (port 8001), invoque `rtl_test` / `grgsm_scanner` |
 | `frontend` | `./frontend/Dockerfile` (build React servi en statique) | UI (port 3000) |
 
 - 🔌 **USB** : le backend tourne en `privileged` avec `/dev/bus/usb` monté → il voit la clé branchée sur l'hôte.
-- 🧠 **Pourquoi Ubuntu 20.04 ?** GNU Radio 3.8 y est packagé → gr-gsm compile de façon fiable. Le backend Python (3.11) tourne dans un venv **isolé** ; `grgsm_scanner` utilise le Python système 3.8 porteur des bindings GNU Radio.
+- 🧠 **Pourquoi Debian Bullseye ?** GNU Radio 3.8 y est packagé en `main` → gr-gsm compile de façon fiable, sans dépôt `universe` ni PPA. Python 3.9 système suffit pour le backend, qui tourne dans un venv **isolé** ; `grgsm_scanner` utilise le Python système porteur des bindings GNU Radio.
 - 🔐 `XTRIX_SECRET_KEY` (optionnel) chiffre au repos les identifiants du connecteur S XTRIX. Sans clé, l'app démarre quand même (stockage en clair).
 
 ---
