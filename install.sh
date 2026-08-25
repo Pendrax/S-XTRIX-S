@@ -43,11 +43,20 @@ fi
 
 # ─── 3. Node.js / Yarn ───────────────────────────────────────────────────────
 if ! command -v node >/dev/null 2>&1; then
-  warn "Node.js absent. Installez Node 18+ (https://nodejs.org) puis relancez."
+  if command -v apt-get >/dev/null 2>&1; then
+    info "Node.js absent — installation de Node.js 20 LTS (NodeSource)…"
+    if curl -fsSL https://deb.nodesource.com/setup_20.x | sudo -E bash - && sudo apt-get install -y nodejs; then
+      ok "Node.js $(node -v) installé."
+    else
+      warn "Échec de l'installation auto de Node.js. Installez Node 18+ manuellement (https://nodejs.org) puis relancez."
+    fi
+  else
+    warn "Node.js absent. Installez Node 18+ (https://nodejs.org) puis relancez."
+  fi
 fi
-if ! command -v yarn >/dev/null 2>&1; then
+if command -v node >/dev/null 2>&1 && ! command -v yarn >/dev/null 2>&1; then
   info "Activation de Yarn via corepack…"
-  corepack enable 2>/dev/null || sudo npm install -g yarn 2>/dev/null || warn "Installez Yarn manuellement (npm i -g yarn)."
+  sudo corepack enable 2>/dev/null || corepack enable 2>/dev/null || sudo npm install -g yarn 2>/dev/null || warn "Installez Yarn manuellement (sudo npm i -g yarn)."
 fi
 
 # ─── 4. Backend : venv + dépendances Python ──────────────────────────────────
