@@ -11,7 +11,7 @@ import { CloudArrowDown, PlugsConnected, Plugs, CheckCircle, Lightning } from "@
 import { fmtDate } from "@/lib/format";
 import { toast } from "sonner";
 
-const DEFAULT_URL = "https://mobile-security-scan-5.preview.emergentagent.com";
+const DEFAULT_URL = process.env.REACT_APP_XTRIX_DEFAULT_URL || "";
 const INTERVALS = [5, 10, 15, 30, 60];
 
 function RealtimeModule() {
