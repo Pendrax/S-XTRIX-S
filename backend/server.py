@@ -529,6 +529,39 @@ async def campaign_correlation():
     return await threatmod.assess_campaign(db)
 
 
+# ---------------- Threat detection config (user-tunable weights & thresholds) ----------------
+@api.get("/threat/config")
+async def threat_config_get():
+    return await threatmod.get_threat_config(db)
+
+
+@api.post("/threat/config")
+async def threat_config_set(body: dict = Body(...)):
+    return await threatmod.save_threat_config(db, body)
+
+
+@api.post("/threat/config/reset")
+async def threat_config_reset():
+    return await threatmod.reset_threat_config(db)
+
+
+# ---------------- Temporal replay timeline ----------------
+@api.get("/timeline")
+async def timeline_all():
+    return await threatmod.build_timeline(db, session_id=None)
+
+
+@api.get("/sessions/{session_id}/timeline")
+async def timeline_session(session_id: str):
+    return await threatmod.build_timeline(db, session_id=session_id)
+
+
+# ---------------- Community / crowdsourced merged base ----------------
+@api.get("/community/map")
+async def community_map():
+    return await threatmod.community_map(db)
+
+
 # ---------------- S XTRIX S connector (real cell data source) ----------------
 @api.get("/xtrix/status")
 async def xtrix_status():

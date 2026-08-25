@@ -56,6 +56,17 @@ export const THREAT_META = {
 export function threatColor(level) {
   return (THREAT_META[level] || THREAT_META.aucun).color;
 }
+
+export function reliabilityColor(r) {
+  if (r >= 75) return "#10B981";
+  if (r >= 45) return "#F59E0B";
+  return "#EF4444";
+}
+export function reliabilityLabel(r) {
+  if (r >= 75) return "Élevée";
+  if (r >= 45) return "Moyenne";
+  return "Faible";
+}
 export const SEVERITY_COLOR = { critical: "#EF4444", warning: "#F59E0B", info: "#71717A" };
 
 export function fmtTime(iso) {

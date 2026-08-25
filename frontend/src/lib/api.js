@@ -67,6 +67,15 @@ export const api = {
 
   campaignCorrelation: () => client.get("/correlations/campaign").then((r) => r.data),
 
+  threatConfig: () => client.get("/threat/config").then((r) => r.data),
+  saveThreatConfig: (body) => client.post("/threat/config", body).then((r) => r.data),
+  resetThreatConfig: () => client.post("/threat/config/reset").then((r) => r.data),
+
+  sessionTimeline: (id) => client.get(`/sessions/${id}/timeline`).then((r) => r.data),
+  timelineAll: () => client.get("/timeline").then((r) => r.data),
+
+  communityMap: () => client.get("/community/map").then((r) => r.data),
+
   xtrixStatus: () => client.get("/xtrix/status").then((r) => r.data),
   xtrixConnect: (payload) => client.post("/xtrix/config", payload).then((r) => r.data),
   xtrixDisconnect: () => client.delete("/xtrix/config").then((r) => r.data),

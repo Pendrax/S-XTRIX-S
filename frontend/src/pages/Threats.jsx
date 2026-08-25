@@ -9,6 +9,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { WarningOctagon, ShieldWarning, CheckCircle, XCircle, CaretDown, Flag, LinkSimple } from "@phosphor-icons/react";
+import { ThreatConfigPanel } from "@/components/ThreatConfigPanel";
 
 const LEVEL_ORDER = ["critique", "eleve", "moyen", "faible", "aucun"];
 
@@ -115,10 +116,13 @@ export default function Threats() {
         <div className="flex items-center gap-2" data-testid="threat-counts">
           {LEVEL_ORDER.map((l) => <LevelChip key={l} level={l} count={counts[l] || 0} />)}
         </div>
-        <div className="ml-auto text-[11px] text-muted-foreground">
-          {critical > 0
-            ? <span className="text-signal-alert font-medium">{critical} cellule(s) à surveiller — indices d'IMSI-catcher</span>
-            : "Aucune menace élevée détectée"}
+        <div className="ml-auto flex items-center gap-3">
+          <span className="text-[11px] text-muted-foreground">
+            {critical > 0
+              ? <span className="text-signal-alert font-medium">{critical} cellule(s) à surveiller — indices d'IMSI-catcher</span>
+              : "Aucune menace élevée détectée"}
+          </span>
+          <ThreatConfigPanel />
         </div>
       </div>
 
