@@ -26,6 +26,10 @@ services:
       - "8001:8001"
     # Accès à la clé RTL-SDR branchée en USB sur l'hôte
     privileged: true
+    # GNU Radio alloue ses buffers circulaires en mémoire partagée : les 64 Mo
+    # par défaut de Docker font échouer grgsm_scanner (10 canaux en parallèle).
+    shm_size: "2gb"
+    ipc: "host"
     volumes:
       - /dev/bus/usb:/dev/bus/usb
 

@@ -15,7 +15,9 @@ from starlette.middleware.cors import CORSMiddleware
 from db import db, client, now_iso, ARTIFACT_DIR
 from models import (Session, SessionCreate, MeasurementPoint, MeasurementPointCreate,
                     Artifact)
-from scan_engine import manager, ingest_observation, detect_rtlsdr, hardware_ready
+from scan_engine import (manager, ingest_observation, detect_rtlsdr, hardware_ready,
+                         detect_raw, SCAN_DIAG)
+from diagnostics import radio_report
 from importers import parse_content
 from pcap import write_pcap, GSMTAP_PORT
 from gsm_decoder import decode_gsmtap, transcribe_cell, transcript_line, cell_transcript_text
@@ -42,15 +44,16 @@ async def root():
 
 @api.get("/hardware")
 async def hardware():
-    rtl = detect_rtlsdr()
+    rtl = await asyncio.to_thread(detect_rtlsdr)
     grgsm = shutil.which("grgsm_scanner") is not None
     ws = shutil.which("wireshark") is not None or shutil.which("tshark") is not None
-    can_hw = hardware_ready()
+    can_hw = rtl and grgsm
     return {
         "rtl_sdr": {
             "detected": rtl,
             "adapter": "RTL-SDR matériel (gr-gsm)" if rtl else "Aucun RTL-SDR",
             "note": "RTL-SDR prêt" if rtl else "Aucun matériel détecté — importer une capture ou connecter S XTRIX S",
+            "raw": detect_raw(),
         },
         "gps": {"detected": False, "note": "Saisie manuelle du point de mesure"},
         "grgsm": {"detected": grgsm},
@@ -114,7 +117,7 @@ async def start_session(session_id: str):
     s = await db.sessions.find_one({"id": session_id}, {"_id": 0})
     if not s:
         raise HTTPException(404, "Session introuvable")
-    if not hardware_ready():
+    if not await asyncio.to_thread(hardware_ready):
         raise HTTPException(400, "Scan live impossible : aucun RTL-SDR détecté dans cet environnement. "
                                  "Importez une capture réelle ou connectez / synchronisez S XTRIX S.")
     await db.sessions.update_one({"id": session_id},
@@ -128,7 +131,7 @@ async def stop_session(session_id: str):
     await manager.stop(session_id)
     await db.sessions.update_one({"id": session_id},
                                  {"$set": {"status": "stopped", "stopped_at": now_iso()}})
-    await live.stop(session_id)
+    await livemon.stop(session_id)
     return {"status": "stopped"}
 
 
@@ -398,7 +401,7 @@ def capture_tools():
 
 @api.post("/sessions/{session_id}/livemon/start")
 async def livemon_start(session_id: str, body: dict = Body(default={})):
-    if not hardware_ready():
+    if not await asyncio.to_thread(hardware_ready):
         raise HTTPException(400, "Matériel RTL-SDR absent — grgsm_livemon nécessite un RTL-SDR local")
     if not livemon_binary():
         raise HTTPException(400, "grgsm_livemon introuvable (gr-gsm non installé)")
@@ -430,6 +433,19 @@ async def capture_frames(since: int = 0, limit: int = 500):
 async def capture_frames_clear():
     gsmtap_capture.clear()
     return {"ok": True}
+
+
+# ---------------- Radio diagnostics (raw local command output) ----------------
+@api.get("/diagnostics/radio")
+async def diagnostics_radio():
+    return await radio_report()
+
+
+@api.get("/sessions/{session_id}/scan/diag")
+async def scan_diagnostics(session_id: str):
+    d = SCAN_DIAG.get(session_id) or {}
+    return {"running": manager.is_running(session_id), "ts": d.get("ts"),
+            "bands": d.get("bands", {})}
 
 
 # ---------------- Spectrum / frequency rendering (real-time) ----------------

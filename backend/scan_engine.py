@@ -9,6 +9,7 @@ import logging
 import os
 import shutil
 import subprocess
+import time
 from typing import Dict, Optional
 
 from db import db, now_iso, utcnow
@@ -26,6 +27,16 @@ BANDS = {
 }
 
 _FR_OPERATORS = [(208, 1), (208, 10), (208, 15), (208, 20)]
+
+# Raw output of the last grgsm_scanner sweep per session (diagnostics only).
+SCAN_DIAG: Dict[str, dict] = {}
+
+# Components currently holding the RTL-SDR ("scan", "livemon"): while non-empty
+# nothing else may open the dongle (rtl_test included).
+DEVICE_HOLDERS: set = set()
+
+_DETECT_CACHE = {"ts": 0.0, "value": False, "raw": ""}
+_DETECT_TTL = 45.0
 
 
 def cell_key(mcc, mnc, lac, cell_id) -> str:
@@ -138,8 +149,20 @@ def _update_estimate(cell_doc: dict, point: Optional[dict], power_dbm: float):
 
 
 def detect_rtlsdr() -> bool:
-    """Return True if a real RTL-SDR device is present (via rtl_test)."""
+    """Return True if a real RTL-SDR device is present (via rtl_test).
+
+    Result is cached: `rtl_test` OPENS the dongle, so polling it from the UI
+    would keep the device busy and make grgsm_livemon / grgsm_scanner fail with
+    `usb_claim_interface error`. While the dongle is held by a scan or livemon,
+    the last known state is returned instead of touching the hardware.
+    """
+    now = time.time()
+    if now - _DETECT_CACHE["ts"] < _DETECT_TTL:
+        return _DETECT_CACHE["value"]
+    if DEVICE_HOLDERS:
+        return _DETECT_CACHE["value"]
     if not shutil.which("rtl_test"):
+        _DETECT_CACHE.update(ts=now, value=False, raw="rtl_test introuvable")
         return False
     out = ""
     try:
@@ -149,9 +172,16 @@ def detect_rtlsdr() -> bool:
         for chunk in (e.stdout, e.stderr, getattr(e, "output", None)):
             if chunk:
                 out += chunk.decode(errors="ignore") if isinstance(chunk, bytes) else str(chunk)
-    except Exception:
+    except Exception as e:
+        _DETECT_CACHE.update(ts=now, value=False, raw=f"rtl_test: {e}")
         return False
-    return ("Found" in out) and ("No supported devices" not in out)
+    value = ("Found" in out) and ("No supported devices" not in out)
+    _DETECT_CACHE.update(ts=now, value=value, raw=out.strip()[-1500:])
+    return value
+
+
+def detect_raw() -> str:
+    return _DETECT_CACHE["raw"]
 
 
 def hardware_ready() -> bool:
@@ -168,6 +198,7 @@ class RealRTLSDR:
     """
 
     def __init__(self, session: dict, point: dict):
+        self.session_id = session.get("id")
         self.bands = session.get("bands") or ["GSM900"]
         self.gain = session.get("gain")
         self.point = point
@@ -175,45 +206,73 @@ class RealRTLSDR:
 
     async def sweep(self) -> list:
         out = []
+        diag = {}
         env = {**os.environ, "PYTHONUNBUFFERED": "1"}
-        for band in self.bands:
-            cmd = ["grgsm_scanner", "-b", band]
-            if self.gain and str(self.gain).lower() != "auto":
-                cmd += ["-g", str(self.gain)]
-            proc = None
-            found = 0
-            try:
-                proc = await asyncio.create_subprocess_exec(
-                    *cmd, stdout=asyncio.subprocess.PIPE,
-                    stderr=asyncio.subprocess.PIPE, env=env)
-                loop = asyncio.get_event_loop()
-                deadline = loop.time() + 150
-                while True:
-                    remaining = deadline - loop.time()
-                    if remaining <= 0:
-                        break
-                    try:
-                        line = await asyncio.wait_for(proc.stdout.readline(), timeout=remaining)
-                    except asyncio.TimeoutError:
-                        break
-                    if not line:
-                        break  # EOF : grgsm_scanner a terminé le balayage
-                    rows = parse_grgsm(line.decode(errors="ignore"))
-                    out.extend(rows)
-                    found += len(rows)
-                self.errors = 0
-                log.info("grgsm_scanner band=%s -> %d cellule(s)", band, found)
-            except Exception as e:
-                self.errors += 1
-                log.warning("grgsm_scanner erreur (band=%s): %s", band, e)
-            finally:
-                if proc and proc.returncode is None:
-                    try:
-                        proc.kill()
-                        await proc.wait()
-                    except Exception:
-                        pass
+        DEVICE_HOLDERS.add("scan")
+        try:
+            for band in self.bands:
+                out.extend(await self._sweep_band(band, env, diag))
+        finally:
+            DEVICE_HOLDERS.discard("scan")
+        if self.session_id:
+            SCAN_DIAG[self.session_id] = {"ts": now_iso(), "bands": diag}
         return out
+
+    async def _sweep_band(self, band: str, env: dict, diag: dict) -> list:
+        cmd = ["grgsm_scanner", "-b", band]
+        if self.gain and str(self.gain).lower() != "auto":
+            cmd += ["-g", str(self.gain)]
+        rows_out, raw_lines, stderr_tail, error, proc, found = [], [], "", None, None, 0
+        try:
+            proc = await asyncio.create_subprocess_exec(
+                *cmd, stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.PIPE, env=env)
+            loop = asyncio.get_event_loop()
+            deadline = loop.time() + 150
+            while True:
+                remaining = deadline - loop.time()
+                if remaining <= 0:
+                    break
+                try:
+                    line = await asyncio.wait_for(proc.stdout.readline(), timeout=remaining)
+                except asyncio.TimeoutError:
+                    break
+                if not line:
+                    break  # EOF : grgsm_scanner a terminé le balayage
+                text = line.decode(errors="ignore").rstrip()
+                if text.strip():
+                    raw_lines.append(text)
+                rows = parse_grgsm(text)
+                rows_out.extend(rows)
+                found += len(rows)
+            try:
+                err = await asyncio.wait_for(proc.stderr.read(4000), timeout=1.5)
+                stderr_tail = err.decode(errors="ignore").strip()
+            except Exception:
+                pass
+            self.errors = 0
+            log.info("grgsm_scanner band=%s -> %d cellule(s) (%d ligne(s) brutes)",
+                     band, found, len(raw_lines))
+        except Exception as e:
+            self.errors += 1
+            error = str(e)
+            log.warning("grgsm_scanner erreur (band=%s): %s", band, e)
+        finally:
+            if proc and proc.returncode is None:
+                try:
+                    proc.kill()
+                    await proc.wait()
+                except Exception:
+                    pass
+        diag[band] = {
+            "cmd": " ".join(cmd),
+            "returncode": proc.returncode if proc else None,
+            "cells_parsed": found,
+            "raw_lines": raw_lines[-25:],
+            "stderr_tail": stderr_tail[-2500:],
+            "error": error,
+        }
+        return rows_out
 
 
 class ScanManager:

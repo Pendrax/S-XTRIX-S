@@ -21,7 +21,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
       gnuradio gnuradio-dev gr-osmosdr \
       libosmocore-dev libcppunit-dev swig liblog4cpp5-dev \
       python3-scipy python3-numpy python3-six python3-mako python3-yaml python3-lxml \
-      rtl-sdr librtlsdr-dev \
+      rtl-sdr librtlsdr-dev usbutils \
       python3 python3-venv python3-dev python3-pip \
     && rm -rf /var/lib/apt/lists/*
 
@@ -36,6 +36,23 @@ RUN git clone --depth 1 https://gitea.osmocom.org/sdr/gr-gsm /tmp/gr-gsm \
     && make install \
     && ldconfig \
     && rm -rf /tmp/gr-gsm
+
+# 2b) Rendre les bindings python gr-gsm importables par le python3 SYSTÈME.
+#     Selon la version de cmake/GNU Radio, gr-gsm s'installe dans
+#     /usr/lib/python3/dist-packages OU /usr/lib/python3.9/site-packages (hors
+#     sys.path Debian) → grgsm_scanner/grgsm_livemon plantent alors sur
+#     "ModuleNotFoundError: grgsm". On ajoute le chemin réel via un .pth.
+RUN set -eu; \
+    INIT="$(find /usr /usr/local -path '*/grgsm/__init__.py' -print -quit 2>/dev/null || true)"; \
+    if [ -n "$INIT" ]; then \
+      PARENT="$(dirname "$(dirname "$INIT")")"; \
+      echo "$PARENT" > /usr/lib/python3/dist-packages/zz-grgsm.pth; \
+      echo "gr-gsm python package: $PARENT"; \
+    else \
+      echo '!! paquet python grgsm introuvable après make install'; \
+    fi; \
+    python3 -c "import grgsm; print('grgsm importable:', grgsm.__file__)" \
+      || echo '!! bindings python grgsm NON importables (voir Diagnostic radio dans l app)'
 
 # 3) Dépendances backend dans un venv ISOLÉ (le venv n'est PAS sur le PATH global
 #    → grgsm_scanner continue d'utiliser le python3 système + bindings GNU Radio).

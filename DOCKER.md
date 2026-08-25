@@ -84,10 +84,16 @@ docker compose up --build -d      # reconstruire après modification du code
 
 ## 🩺 Dépannage
 
+> 🧪 **Commencez toujours par le diagnostic intégré** : page **Capture Wireshark** → carte **« Diagnostic radio (RTL-SDR / gr-gsm) »** → bouton *Lancer le diagnostic*. Il exécute les vraies commandes dans le conteneur (`lsusb`, `rtl_test -t`, `grgsm_scanner --help`, import des bindings python) et affiche la **sortie brute** + des pistes de correction. Le bouton *Copier le rapport* permet de tout coller ici en cas de blocage.
+> La même carte affiche aussi la **sortie brute du dernier balayage `grgsm_scanner`** (lignes reçues, stderr, nombre de cellules parsées) et les **logs de `grgsm_livemon`** en cas de crash immédiat.
+
 | Symptôme | Solution |
 |---|---|
 | 🔌 Badge RTL-SDR reste **gris** | Clé non vue par l'hôte : refaites le blacklist DVB (§1) + `sudo reboot`, rebranchez la clé, puis `docker compose restart backend`. |
 | ❌ `No supported devices found` dans les logs backend | La clé n'est pas passée au conteneur : vérifiez qu'elle est branchée **avant** `docker compose up`, et que l'hôte est bien Linux (pas Docker Desktop mac/win). |
+| ⛔ `usb_claim_interface error -6` / clé occupée | Un autre processus tient la clé (`grgsm_livemon` déjà lancé, scan en cours, ou un `rtl_*` côté hôte). Arrêtez-le puis relancez. |
+| 🧱 `ModuleNotFoundError: grgsm` dans le diagnostic | Les bindings python de gr-gsm ne sont pas dans le `sys.path` : reconstruisez avec `docker compose build --no-cache backend` (le Dockerfile ajoute désormais le bon chemin automatiquement). |
+| 🧮 `shmget`/`Cannot allocate memory` au scan | Mémoire partagée insuffisante pour GNU Radio : `shm_size: "2gb"` + `ipc: host` sont déjà dans `docker-compose.yml` — recréez le conteneur (`docker compose up -d --force-recreate backend`). |
 | 🐢 Build très long / échoue sur gr-gsm | Le build compile GNU Radio + gr-gsm (long). En cas d'échec réseau, relancez `docker compose build backend`. |
 | 🍃 Backend ne se connecte pas à Mongo | Attendez quelques secondes que `mongo` démarre, ou `docker compose restart backend`. |
 | 🧩 `docker compose: command not found` | Installez Docker Compose v2 (plugin) : https://docs.docker.com/compose/install/ |

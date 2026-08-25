@@ -10,8 +10,10 @@ frames streamed to UDP 127.0.0.1:4729 are captured live by `capture.py`.
 """
 import asyncio
 import shutil
+from collections import deque
 
 from gsm_decoder import arfcn_freq_dl
+from scan_engine import DEVICE_HOLDERS
 
 GSMTAP_PORT = 4729
 
@@ -24,13 +26,28 @@ class LivemonManager:
     def __init__(self):
         self._procs = {}
         self._state = {}
+        self._logs = {}
+        self._readers = {}
 
     def status(self, sid):
         p = self._procs.get(sid)
         running = p is not None and p.returncode is None
         base = self._state.get(sid) or {"arfcn": None, "freq_mhz": None, "gain": None,
-                                        "target": f"127.0.0.1:{GSMTAP_PORT}", "pid": None}
-        return {"running": running, "binary": livemon_binary(), **base}
+                                        "target": f"127.0.0.1:{GSMTAP_PORT}", "pid": None,
+                                        "cmd": None}
+        dq = self._logs.get(sid)
+        return {"running": running, "binary": livemon_binary(),
+                "exit_code": (p.returncode if p is not None else None),
+                "stderr_tail": (list(dq)[-14:] if dq else []), **base}
+
+    async def _drain(self, proc, dq):
+        while True:
+            line = await proc.stderr.readline()
+            if not line:
+                return
+            txt = line.decode(errors="ignore").rstrip()
+            if txt:
+                dq.append(txt)
 
     async def start(self, sid, arfcn=None, freq_mhz=None, gain=None):
         await self.stop(sid)
@@ -46,12 +63,28 @@ class LivemonManager:
             cmd += ["-g", str(gain)]
         proc = await asyncio.create_subprocess_exec(
             *cmd, stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.PIPE)
+        dq = deque(maxlen=80)
         self._procs[sid] = proc
+        self._logs[sid] = dq
+        self._readers[sid] = asyncio.create_task(self._drain(proc, dq))
+        DEVICE_HOLDERS.add("livemon")
         self._state[sid] = {"arfcn": arfcn, "freq_mhz": freq_mhz, "gain": gain,
-                            "target": f"127.0.0.1:{GSMTAP_PORT}", "pid": proc.pid}
+                            "target": f"127.0.0.1:{GSMTAP_PORT}", "pid": proc.pid,
+                            "cmd": " ".join(cmd)}
+        # Surface an immediate crash (device busy, missing bindings…) instead of
+        # reporting a "started" process that already died.
+        await asyncio.sleep(2.5)
+        if proc.returncode is not None:
+            await asyncio.sleep(0.2)
+            DEVICE_HOLDERS.discard("livemon")
+            detail = "\n".join(dq) or f"code de sortie {proc.returncode}"
+            raise RuntimeError(f"grgsm_livemon s'est arrêté immédiatement — {detail[-900:]}")
         return self.status(sid)
 
     async def stop(self, sid):
+        task = self._readers.pop(sid, None)
+        if task:
+            task.cancel()
         p = self._procs.pop(sid, None)
         if p and p.returncode is None:
             try:
@@ -62,6 +95,8 @@ class LivemonManager:
                     p.kill()
                 except Exception:
                     pass
+        if not any(x is not None and x.returncode is None for x in self._procs.values()):
+            DEVICE_HOLDERS.discard("livemon")
         self._state.pop(sid, None)
 
 

@@ -72,6 +72,9 @@ export const api = {
 
   communityMap: () => client.get("/community/map").then((r) => r.data),
 
+  radioDiagnostics: () => client.get("/diagnostics/radio", { timeout: 120000 }).then((r) => r.data),
+  scanDiag: (id) => client.get(`/sessions/${id}/scan/diag`).then((r) => r.data),
+
   captureFrames: (since = 0) => client.get("/capture/frames", { params: { since } }).then((r) => r.data),
   clearCaptureFrames: () => client.post("/capture/frames/clear").then((r) => r.data),
 

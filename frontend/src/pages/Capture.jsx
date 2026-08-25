@@ -3,6 +3,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { useSession } from "@/context/SessionContext";
 import { EmptyState } from "@/components/common";
+import { RadioDiagnostics } from "@/components/RadioDiagnostics";
 import { fmtBytes, copyToClipboard } from "@/lib/format";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -67,6 +68,8 @@ export default function Capture() {
 
       <ScrollArea className="flex-1">
         <div className="p-4 grid grid-cols-1 lg:grid-cols-2 gap-4 max-w-6xl">
+          <RadioDiagnostics sessionId={id} />
+
           {/* Live GSMTAP frames captured from UDP 4729 */}
           <div className="lg:col-span-2 border border-border bg-surface rounded-sm flex flex-col" data-testid="live-frames-card">
             <div className="px-3 py-2 border-b border-border flex items-center gap-2">
@@ -129,6 +132,19 @@ export default function Capture() {
             <div className="mono text-[11px] text-muted-foreground">
               {lmOn ? <>PID {livemon.pid} · {livemon.freq_mhz} MHz → {livemon.target}</> : "Processus inactif"}
             </div>
+            {livemon?.cmd && (
+              <div className="mono text-[10px] text-muted-foreground/70 mt-1 break-all">$ {livemon.cmd}</div>
+            )}
+            {livemon?.stderr_tail?.length > 0 && (
+              <details className="mt-2 border border-border/60 rounded-sm" data-testid="livemon-log">
+                <summary className="px-2 py-1 text-[10px] uppercase tracking-wide text-muted-foreground cursor-pointer hover:bg-white/5">
+                  Sortie grgsm_livemon {livemon.exit_code != null ? `· arrêté (code ${livemon.exit_code})` : ""}
+                </summary>
+                <pre className="mono text-[10px] text-muted-foreground whitespace-pre-wrap break-all px-2 py-1.5 bg-black/40 border-t border-border/60 max-h-40 overflow-auto">
+                  {livemon.stderr_tail.join("\n")}
+                </pre>
+              </details>
+            )}
           </Card>
 
           {/* PCAP export */}
