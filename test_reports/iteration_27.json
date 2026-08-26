@@ -1,0 +1,16 @@
+{
+  "summary": "Iteration 27: auto-goniometry config+trigger + regressions. Backend 8/8 pytest passed (after fixing test endpoint path for EAP encode/decode: /api/tmsi/encode + /api/tmsi/decode instead of /api/eap/*). Frontend /tmsi: Auto-gonio toggle turns ON, persists across reload, triggers 'GONIOMÉTRIE AUTO' auto-goniometry after target lock + re-paging (Radiogoniométrie KrakenSDR message shown in tmsi-gonio-msg-0; tmsi-gonio-fix-0 correctly absent because no live KrakenSDR bearings in cloud — EXPECTED). Frontend /gophertrunk loads cleanly (no crash/blank) with gt-unavailable EmptyState, gt-config-btn opens gt-loc-manager with gt-loc-save; gt-replay-bar correctly absent (no live daemon in cloud — EXPECTED).",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {"ui_bugs": [], "integration_issues": [], "design_issues": []},
+  "test_report_links": ["/app/backend/tests/test_iter27_autogonio.py", "/app/test_reports/pytest/iter27.xml"],
+  "action_items": [],
+  "critical_code_review_comments": [],
+  "updated_files": ["/app/backend/tests/test_iter27_autogonio.py"],
+  "success_rate": {"backend": "100%", "frontend": "100%"},
+  "test_credentials": "N/A (no auth)",
+  "seed_data_creation": "Only ephemeral test TMSI 'beef9999' via /api/tmsi/map/observe (cleared with /api/tmsi/map/reset).",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "EAP endpoints are /api/tmsi/encode (returns {pseudonym}) and /api/tmsi/decode (input {pseudonym,key}) — NOT /api/eap/*. Target watcher polls every 3s so wait ~5s after observing before checking target_alert_count. In cloud goniometry.fix is null (expected) but gonio_msg is set. GopherTrunk replay bar only renders with live daemon calls (not in cloud).",
+  "rca of the issue": "N/A — all tests passing."
+}

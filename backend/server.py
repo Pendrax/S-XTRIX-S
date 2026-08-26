@@ -1164,6 +1164,12 @@ async def tmsi_map_clear_target():
     return tmsi_mapper.clear_target()
 
 
+@api.post("/tmsi/map/config")
+async def tmsi_map_config(body: dict = Body(default={})):
+    from tmsi_mapper import tmsi_mapper
+    return await tmsi_mapper.set_config(body)
+
+
 @api.post("/tmsi/map/round/start")
 async def tmsi_map_start(body: dict = Body(default={})):
     from tmsi_mapper import tmsi_mapper
@@ -1556,6 +1562,11 @@ async def resume_realtime_sync():
         await rf_surveillance.surveillance.resume_on_startup()
     except Exception as e:
         logger.warning("Reprise contre-surveillance impossible: %s", e)
+    try:
+        from tmsi_mapper import tmsi_mapper
+        await tmsi_mapper.load_config()
+    except Exception as e:
+        logger.warning("Chargement config mappeur TMSI impossible: %s", e)
 
 
 @app.on_event("shutdown")

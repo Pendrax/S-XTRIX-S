@@ -98,7 +98,7 @@ export default function Surveillance() {
               </Select>
             </div>
             <Button data-testid="surv-save" size="sm" onClick={() => saveM.mutate()} disabled={saveM.isPending} className="h-9 rounded-sm">Enregistrer</Button>
-            {!curBackend?.available && <span className="text-[10px] mono text-signal-alert flex items-center gap-1"><WarningCircle size={12} /> {curBackend?.tool} requis (local)</span>}
+            {!curBackend?.available && <span className="text-[10px] mono text-signal-alert flex items-center gap-1"><WarningCircle size={12} /> {curBackend?.tool} requis (local · ./install-wideband.sh)</span>}
           </div>
           <div>
             <label className="text-[9px] uppercase tracking-wider text-muted-foreground">Bandes surveillées (LTE / 5G / WiFi)</label>

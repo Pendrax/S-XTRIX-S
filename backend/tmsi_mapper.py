@@ -32,6 +32,7 @@ class TmsiMapper:
         self._target_last_ts = 0
         self._alerts = []
         self._watch_task = None
+        self._auto_goniometry = False
 
     # ---------------- live paging feed (from capture via imsi_catcher) ----------------
     def _catcher_items(self):
@@ -136,6 +137,22 @@ class TmsiMapper:
         self._target = None
         return self.status()
 
+    async def set_config(self, payload):
+        from db import db
+        if "auto_goniometry" in payload:
+            self._auto_goniometry = bool(payload["auto_goniometry"])
+        await db.settings.update_one(
+            {"key": "tmsi_mapper_config"},
+            {"$set": {"key": "tmsi_mapper_config",
+                      "value": {"auto_goniometry": self._auto_goniometry}}}, upsert=True)
+        return self.status()
+
+    async def load_config(self):
+        from db import db
+        doc = await db.settings.find_one({"key": "tmsi_mapper_config"})
+        if doc and isinstance(doc.get("value"), dict):
+            self._auto_goniometry = bool(doc["value"].get("auto_goniometry", False))
+
     def _latest_ts(self, tmsi):
         n = _norm(tmsi)
         best = 0
@@ -171,6 +188,14 @@ class TmsiMapper:
                "iso": datetime.fromtimestamp(ts, timezone.utc).isoformat(),
                "operator": ctx.get("operator"), "lac": ctx.get("lac"),
                "cid": ctx.get("cid"), "arfcn": ctx.get("arfcn")}
+        if self._auto_goniometry:
+            try:
+                import ai_assistant
+                g = await ai_assistant._start_goniometry({"cell_key": f"TMSI {self._target}"})
+                rec["goniometry"] = g.get("fix")
+                rec["gonio_msg"] = g.get("result")
+            except Exception:
+                pass
         self._alerts.insert(0, rec)
         self._alerts = self._alerts[:50]
         try:
@@ -199,6 +224,7 @@ class TmsiMapper:
             "target": self._target,
             "target_context": self._context(self._target) if self._target else None,
             "target_alerts": self._alerts, "target_alert_count": len(self._alerts),
+            "auto_goniometry": self._auto_goniometry,
             "watching": self._target is not None,
         }
 

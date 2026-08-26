@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useMemo } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { MapContainer, TileLayer, CircleMarker, Polyline, Popup, useMap } from "react-leaflet";
 import { api } from "@/lib/api";
@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { EmptyState } from "@/components/EmptyState";
-import { Broadcast, Play, Stop, Gear, SpeakerHigh, UsersThree, Stack, MapPin, Trash } from "@phosphor-icons/react";
+import { Broadcast, Play, Stop, Gear, SpeakerHigh, UsersThree, Stack, MapPin, Trash, ClockCounterClockwise, Pause } from "@phosphor-icons/react";
 import { toast } from "sonner";
 
 function Stat({ label, value, tone }) {
@@ -19,6 +19,14 @@ function Stat({ label, value, tone }) {
 }
 
 const callTg = (c) => String(c.talkgroup ?? c.tg ?? c.talkgroup_id ?? c.talkgroup_alias ?? "");
+
+const callTs = (c) => {
+  const raw = c.start_time ?? c.timestamp ?? c.ts ?? c.time ?? c.start ?? null;
+  if (raw == null) return null;
+  if (typeof raw === "number") return raw > 1e12 ? raw : raw * 1000;
+  const t = Date.parse(raw);
+  return isNaN(t) ? null : t;
+};
 
 function AutoSize() {
   const map = useMap();
@@ -102,22 +110,49 @@ export default function GopherTrunk() {
     active: activeCalls.some((c) => callTg(c) === k),
   }));
 
-  // real-time call trail animation: pulse each new call at its talkgroup + fading trail
+  // ---- call animation (live + time replay) ----
   const seenRef = useRef(new Set());
   const firstRef = useRef(true);
+  const replaySeen = useRef(new Set());
+  const clockRef = useRef(0);
   const [pings, setPings] = useState([]);
   const [trail, setTrail] = useState([]);
   const [now, setNow] = useState(Date.now());
-  useEffect(() => {
+  const [replay, setReplay] = useState(false);
+  const [playing, setPlaying] = useState(false);
+  const [speed, setSpeed] = useState(300);
+  const [windowH, setWindowH] = useState(6);
+  const [clock, setClock] = useState(0);
+
+  const locatedCalls = useMemo(() => calls
+    .map((c) => ({ id: String(c.id ?? `${callTg(c)}-${callTs(c)}`), tg: callTg(c), ts: callTs(c) }))
+    .filter((x) => x.ts && locations[x.tg])
+    .sort((a, b) => a.ts - b.ts), [calls, locations]);
+
+  const replayWindow = () => {
+    const end = Date.now();
+    if (windowH === 0) return [locatedCalls[0]?.ts || end - 3600e3, end];
+    return [end - windowH * 3600e3, end];
+  };
+  const startReplay = () => {
+    const [s] = replayWindow();
+    clockRef.current = s; setClock(s);
+    replaySeen.current = new Set(); setPings([]); setTrail([]);
+    setReplay(true); setPlaying(true);
+  };
+  const stopReplay = () => { setReplay(false); setPlaying(false); setPings([]); setTrail([]); };
+
+  useEffect(() => {   // age pings/trail in real time
     const t = setInterval(() => {
-      const n = Date.now();
-      setNow(n);
+      const n = Date.now(); setNow(n);
       setPings((p) => p.filter((x) => n - x.ts < 6500));
       setTrail((tr) => tr.filter((x) => n - x.ts < 40000));
     }, 500);
     return () => clearInterval(t);
   }, []);
-  useEffect(() => {
+
+  useEffect(() => {   // live: pulse each newly-arrived call
+    if (replay) return;
     const additions = [];
     calls.forEach((c) => {
       const id = String(c.id ?? `${callTg(c)}-${c.start_time ?? c.freq_mhz ?? ""}`);
@@ -131,7 +166,35 @@ export default function GopherTrunk() {
       setPings((p) => [...p, ...additions].slice(-40));
       setTrail((tr) => [...tr, ...additions.map((f) => ({ lat: f.lat, lon: f.lon, ts: f.ts }))].slice(-14));
     }
-  }, [calls, locations]);
+  }, [calls, locations, replay]);
+
+  useEffect(() => {   // reset replay clock when the window changes
+    if (!replay) return;
+    const [s] = replayWindow();
+    clockRef.current = s; setClock(s);
+    replaySeen.current = new Set(); setPings([]); setTrail([]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [windowH]);
+
+  useEffect(() => {   // replay driver: advance a virtual clock across the window
+    if (!replay || !playing) return;
+    const end = replayWindow()[1];
+    const iv = setInterval(() => {
+      const prev = clockRef.current;
+      const next = Math.min(prev + speed * 200, end);
+      clockRef.current = next; setClock(next);
+      const adds = locatedCalls.filter((x) => x.ts > prev && x.ts <= next && !replaySeen.current.has(x.id));
+      if (adds.length) {
+        const n2 = Date.now();
+        const ps = adds.map((x) => { replaySeen.current.add(x.id); const loc = locations[x.tg]; return { id: `${x.id}-${n2}`, key: x.tg, lat: loc.lat, lon: loc.lon, ts: n2 }; });
+        setPings((p) => [...p, ...ps].slice(-40));
+        setTrail((tr) => [...tr, ...ps.map((f) => ({ lat: f.lat, lon: f.lon, ts: f.ts }))].slice(-14));
+      }
+      if (next >= end) setPlaying(false);
+    }, 200);
+    return () => clearInterval(iv);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [replay, playing, speed, windowH, locatedCalls, locations]);
 
   const LocationManager = (
     <div className="border-t border-border pt-2 space-y-2" data-testid="gt-loc-manager">
@@ -204,8 +267,32 @@ export default function GopherTrunk() {
         <div className="flex-1 flex min-h-0">
           <div className="flex-1 min-w-0 border-r border-border flex flex-col">
             {markers.length > 0 && (
-              <div className="h-64 shrink-0 border-b border-border relative" data-testid="gt-map">
-                <GTMap markers={markers} pings={pings} trail={trail} now={now} />
+              <div className="shrink-0 border-b border-border">
+                <div className="px-3 py-1.5 flex items-center gap-2 flex-wrap bg-surface border-b border-border/50" data-testid="gt-replay-bar">
+                  <button data-testid="gt-replay-toggle" onClick={() => (replay ? stopReplay() : startReplay())}
+                    className={`text-[11px] mono px-2 py-1 rounded-sm border flex items-center gap-1.5 transition-colors ${replay ? "border-primary bg-primary/15 text-primary" : "border-border text-muted-foreground hover:bg-white/5"}`}>
+                    <ClockCounterClockwise size={13} /> Rejeu {replay ? "ON" : "OFF"}
+                  </button>
+                  {replay ? (
+                    <>
+                      <button data-testid="gt-replay-play" onClick={() => setPlaying((v) => !v)} className="text-[11px] px-2 py-1 rounded-sm border border-border text-foreground flex items-center gap-1">
+                        {playing ? <><Pause size={12} weight="fill" /> Pause</> : <><Play size={12} weight="fill" /> Lecture</>}
+                      </button>
+                      <select data-testid="gt-replay-window" value={windowH} onChange={(e) => setWindowH(Number(e.target.value))} className="text-[11px] mono bg-surface border border-border rounded-sm px-1.5 py-1">
+                        <option value={1}>1 h</option><option value={6}>6 h</option><option value={24}>24 h</option><option value={0}>tout</option>
+                      </select>
+                      <select data-testid="gt-replay-speed" value={speed} onChange={(e) => setSpeed(Number(e.target.value))} className="text-[11px] mono bg-surface border border-border rounded-sm px-1.5 py-1">
+                        <option value={60}>60×</option><option value={300}>300×</option><option value={900}>900×</option>
+                      </select>
+                      <span className="text-[10px] mono text-muted-foreground ml-auto" data-testid="gt-replay-clock">{clock ? new Date(clock).toLocaleTimeString() : "—"} · {locatedCalls.length} appels géoloc.</span>
+                    </>
+                  ) : (
+                    <span className="text-[10px] mono text-muted-foreground ml-auto">Live · {markers.length} talkgroup(s) · {activeCalls.length} actif(s)</span>
+                  )}
+                </div>
+                <div className="h-60 relative" data-testid="gt-map">
+                  <GTMap markers={markers} pings={pings} trail={trail} now={now} />
+                </div>
               </div>
             )}
             <ScrollArea className="flex-1">

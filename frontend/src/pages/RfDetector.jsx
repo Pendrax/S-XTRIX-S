@@ -180,7 +180,7 @@ export default function RfDetector() {
             </p>
             {st && !deviceAvail && (
               <div className="text-[10px] mono text-signal-alert flex items-center gap-1" data-testid="rf-unavailable">
-                <WarningCircle size={12} /> {curBackend?.tool || "rtl_power"} introuvable — {curBackend?.label || "RTL-SDR"} requis (local)
+                <WarningCircle size={12} /> {curBackend?.tool || "rtl_power"} introuvable — {curBackend?.label || "RTL-SDR"} requis (local · ./install-wideband.sh)
               </div>
             )}
             <div className="flex items-end gap-3 flex-wrap">

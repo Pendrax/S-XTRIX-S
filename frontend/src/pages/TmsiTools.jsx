@@ -5,7 +5,8 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { IdentificationCard, Key, Play, Stop, ArrowsClockwise, Target, WarningCircle, CheckCircle, Broadcast, BellRinging, X } from "@phosphor-icons/react";
+import { IdentificationCard, Key, Play, Stop, ArrowsClockwise, Target, WarningCircle, CheckCircle, Broadcast, BellRinging, X, Crosshair, MapPin } from "@phosphor-icons/react";
+import { Link } from "react-router-dom";
 import { toast } from "sonner";
 
 function Stat({ label, value, tone }) {
@@ -71,6 +72,7 @@ function MapperCard() {
   const obsM = useMutation({ mutationFn: (val) => api.tmsiMapObserve(val ?? obs.split(/[\s,]+/).filter(Boolean)), onSuccess: () => { setObs(""); inv(); }, onError: (e) => toast.error(e?.response?.data?.detail || "Erreur") });
   const targetM = useMutation({ mutationFn: (tmsi) => api.tmsiMapSetTarget(tmsi), onSuccess: (r) => { inv(); toast.success(`Cible verrouillée : ${r.target} — surveillance active`); }, onError: (e) => toast.error(e?.response?.data?.detail || "Erreur") });
   const clearTargetM = useMutation({ mutationFn: api.tmsiMapClearTarget, onSuccess: inv });
+  const configM = useMutation({ mutationFn: (v) => api.tmsiMapConfig({ auto_goniometry: v }), onSuccess: (r) => { inv(); toast.info(`Auto-goniométrie ${r.auto_goniometry ? "armée" : "désactivée"}`); } });
 
   const recording = !!st?.recording;
   const feed = live?.items || [];
@@ -95,9 +97,16 @@ function MapperCard() {
           </div>
           {st.target_alert_count > 0 && (
             <div className="mt-1.5 space-y-0.5" data-testid="tmsi-target-alerts">
-              <div className="text-[10px] uppercase tracking-wider text-signal-alert">{st.target_alert_count} re-pagination(s) détectée(s)</div>
+              <div className="text-[10px] uppercase tracking-wider text-signal-alert">{st.target_alert_count} re-pagination(s) détectée(s){st.auto_goniometry ? " · goniométrie auto" : ""}</div>
               {st.target_alerts.slice(0, 4).map((a, i) => (
-                <div key={`${a.ts}-${i}`} className="mono text-[10px] text-foreground">↺ {new Date(a.ts * 1000).toLocaleTimeString()}{a.operator ? ` · ${a.operator}` : ""}{a.lac != null ? ` · LAC ${a.lac}/CI ${a.cid}` : ""}</div>
+                <div key={`${a.ts}-${i}`} className="mono text-[10px] text-foreground flex items-center gap-1 flex-wrap">
+                  <span>↺ {new Date(a.ts * 1000).toLocaleTimeString()}{a.operator ? ` · ${a.operator}` : ""}{a.lac != null ? ` · LAC ${a.lac}/CI ${a.cid}` : ""}</span>
+                  {a.goniometry ? (
+                    <Link to="/kraken" data-testid={`tmsi-gonio-fix-${i}`} className="text-signal-active flex items-center gap-0.5 hover:underline"><MapPin size={10} weight="fill" />{a.goniometry.lat.toFixed(5)},{a.goniometry.lon.toFixed(5)} (±{a.goniometry.error_m}m)</Link>
+                  ) : a.gonio_msg ? (
+                    <span className="text-signal-warning" data-testid={`tmsi-gonio-msg-${i}`}>{a.gonio_msg.length > 66 ? a.gonio_msg.slice(0, 66) + "…" : a.gonio_msg}</span>
+                  ) : null}
+                </div>
               ))}
             </div>
           )}
@@ -112,6 +121,10 @@ function MapperCard() {
             <Input data-testid="tmsi-round-note" value={note} onChange={(e) => setNote(e.target.value)} placeholder="tour 1" className="h-9 rounded-sm text-xs mt-0.5" /></div>
           <Button data-testid="tmsi-round-start" onClick={() => startM.mutate()} className="h-9 gap-1.5 rounded-sm"><Play size={14} weight="fill" /> Démarrer un tour</Button></>
         )}
+        <button data-testid="tmsi-autogonio" onClick={() => configM.mutate(!st?.auto_goniometry)}
+          className={`h-9 px-2.5 rounded-sm border text-[11px] mono flex items-center gap-1.5 transition-colors ${st?.auto_goniometry ? "border-signal-alert bg-signal-alert/10 text-signal-alert" : "border-border text-muted-foreground hover:bg-white/5"}`}>
+          <Crosshair size={13} /> Auto-gonio {st?.auto_goniometry ? "ON" : "OFF"}
+        </button>
         <Button data-testid="tmsi-reset" onClick={() => resetM.mutate()} variant="outline" className="h-9 gap-1.5 rounded-sm ml-auto"><ArrowsClockwise size={13} /> RàZ</Button>
       </div>
       {recording && (

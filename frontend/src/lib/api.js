@@ -180,6 +180,7 @@ export const api = {
   tmsiMapLive: (limit = 120) => client.get("/tmsi/map/live", { params: { limit } }).then((r) => r.data),
   tmsiMapSetTarget: (tmsi) => client.post("/tmsi/map/target", { tmsi }).then((r) => r.data),
   tmsiMapClearTarget: () => client.delete("/tmsi/map/target").then((r) => r.data),
+  tmsiMapConfig: (payload) => client.post("/tmsi/map/config", payload).then((r) => r.data),
   tmsiMapStart: (note) => client.post("/tmsi/map/round/start", { note }).then((r) => r.data),
   tmsiMapStop: () => client.post("/tmsi/map/round/stop").then((r) => r.data),
   tmsiMapObserve: (tmsi) => client.post("/tmsi/map/observe", { tmsi }).then((r) => r.data),
