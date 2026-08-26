@@ -69,6 +69,8 @@ docker compose up --build -d
   ./install-tetra.sh      # compile tetra-kit dans le conteneur backend (volume tetra-kit)
   ```
   Puis page *Décodeur TETRA* → fréquence (936.4 MHz par défaut) → **Démarrer**. Chaîne `phy (π/4-DQPSK) → decoder (UDP 42000) → JSON (UDP 42100) → recorder` : voix décodées (lecteurs audio in-app), messages **SDS**, **talkgroups (GSSI)**, **SSI** et détection de **chiffrement** en temps réel. Tant que tetra-kit n'est pas compilé, la page affiche « build local requis » et le bouton reste désactivé.
+- 🕵️ **IMSI Catcher** (page *IMSI Catcher*) : portage natif de [95M730c](https://github.com/TheEyeOfCyber/95M730c) — dès qu'une capture GSM tourne (`grgsm_livemon` + ingestion, page *Capture*), la table se remplit des identités **IMSI / TMSI** réellement paginées sur le canal CCCH/PCH, appariées au **LAC / CI / opérateur**. Aucun Wireshark requis, signalisation descendante uniquement.
+- 📡 **Détecteur RF — toute fréquence** (page *Détecteur RF*) : navigateur de la base [RF-Protocol-Database](https://github.com/Ringmast4r/RF-Protocol-Database) (**692 protocoles Sub-GHz**, 315/433/868/915 MHz), et un **balayage `rtl_power`** qui détecte les porteuses actives d'une bande ISM et les identifie via la base. `rtl_power` fait partie du paquet `rtl-sdr` déjà présent dans l'image → fonctionne en local sans installation supplémentaire.
 
 Commandes utiles :
 ```bash

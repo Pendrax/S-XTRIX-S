@@ -26,7 +26,9 @@ GSMTAP_CHANNELS = {0x00: "UNKNOWN", 0x01: "BCCH", 0x02: "CCCH", 0x03: "RACH",
 SI_MSG_TYPES = {0x19: "System Information Type 1", 0x1a: "System Information Type 2",
                 0x1b: "System Information Type 3", 0x1c: "System Information Type 4",
                 0x1d: "System Information Type 5", 0x1e: "System Information Type 6",
-                0x02: "System Information Type 2bis", 0x03: "System Information Type 2ter"}
+                0x02: "System Information Type 2bis", 0x03: "System Information Type 2ter",
+                0x21: "Paging Request Type 1", 0x22: "Paging Request Type 2",
+                0x24: "Paging Request Type 3"}
 
 
 _DL_GRIDS = (  # (arfcn_min, arfcn_max, f0_mhz, arfcn_base) — downlink, 3GPP TS 45.005

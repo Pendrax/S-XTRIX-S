@@ -161,6 +161,14 @@ class CaptureListener:
         except Exception as ex:
             self._last_error = str(ex)
 
+    async def _store_identity(self, mid, arfcn, si):
+        """Record an IMSI/TMSI paged on the CCCH (native 95M730c port)."""
+        try:
+            import imsi_catcher
+            await imsi_catcher.imsi_catcher.record(mid, arfcn, si, self._ingest_session)
+        except Exception as ex:
+            self._last_error = str(ex)
+
     async def _store_cipher(self, e: dict, prev):
         """Log a cipher change for the per-cell timeline (downgrade tracking)."""
         try:
@@ -276,6 +284,12 @@ class CaptureListener:
         fn = d.get("frame_number")
         self._update_si(d, l3)
         self._detect_paging(d, l3, lai)
+        mids = l3.get("mobile_identities")
+        if mids:
+            arfcn = d.get("arfcn")
+            si = self._si.get(arfcn) or {}
+            for mid in mids:
+                self._spawn(self._store_identity(mid, arfcn, si))
         ncd = l3.get("neighbour_cell_description") or {}
         self._frames.append({
             "seq": self._seq,
@@ -380,6 +394,11 @@ class CaptureListener:
         self._paging_alerted.clear()
         import paging as paging_mod
         paging_mod.paging.clear()
+        try:
+            import imsi_catcher
+            imsi_catcher.imsi_catcher.clear()
+        except Exception:
+            pass
         self._last_error = None
 
 

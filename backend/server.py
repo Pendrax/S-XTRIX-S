@@ -785,6 +785,61 @@ async def tetra_voice(name: str):
     return FileResponse(str(p), media_type="audio/wav", filename=p.name)
 
 
+# ---------------- IMSI / TMSI catcher (native port of 95M730c) -------------------
+@api.get("/imsi")
+async def imsi_list():
+    import imsi_catcher
+    return imsi_catcher.imsi_catcher.summary()
+
+
+@api.delete("/imsi")
+async def imsi_clear():
+    import imsi_catcher
+    imsi_catcher.imsi_catcher.clear()
+    await db.imsi_observations.delete_many({})
+    return imsi_catcher.imsi_catcher.summary()
+
+
+# ---------------- Broadband RF detector (RF Protocol Database) -------------------
+@api.get("/rf/stats")
+async def rf_stats():
+    import rf_detector
+    return rf_detector.stats()
+
+
+@api.get("/rf/protocols")
+async def rf_protocols(q: str = "", category: str = "", manufacturer: str = "",
+                       modulation: str = "", band: str = "", limit: int = 200):
+    import rf_detector
+    return rf_detector.search(q, category, manufacturer, modulation, band, limit)
+
+
+@api.get("/rf/sweep/status")
+async def rf_sweep_status():
+    import rf_detector
+    return rf_detector.sweeper.status()
+
+
+@api.post("/rf/sweep/start")
+async def rf_sweep_start(body: dict = Body(default={})):
+    import rf_detector
+    try:
+        return await rf_detector.sweeper.start(
+            band=body.get("band", "ism433"),
+            lo_mhz=body.get("lo_mhz"), hi_mhz=body.get("hi_mhz"),
+            bin_khz=float(body.get("bin_khz", 10.0)),
+            gain=body.get("gain"),
+            peak_db=float(body.get("peak_db", 8.0)))
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@api.post("/rf/sweep/stop")
+async def rf_sweep_stop():
+    import rf_detector
+    return await rf_detector.sweeper.stop()
+
+
 # ---------------- Signed field report (PDF / CSV) --------------------------------
 @api.get("/sessions/{session_id}/report")
 async def session_report(session_id: str, format: str = "pdf"):

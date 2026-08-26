@@ -4,7 +4,7 @@ Bump APP_VERSION whenever a user-visible feature lands, and keep
 frontend/src/lib/version.js in sync: the UI compares both and warns when a
 Docker image was not rebuilt (the React bundle is baked at image build time).
 """
-APP_VERSION = "2.3.0"
+APP_VERSION = "2.4.0"
 BUILD_DATE = "2026-06-27"
 
 FEATURES = [
@@ -28,4 +28,6 @@ FEATURES = [
     "alarme + toast renforcés sur bascule chiffré → A5/0",
     "mini-lecteur des voix décodées (TCH) dans la liste des fichiers",
     "décodeur TETRA (tetra-kit : phy π/4-DQPSK → decoder → recorder, voix, SDS, talkgroups, chiffrement)",
+    "IMSI/TMSI catcher (portage natif de 95M730c : identités paginées sur CCCH + LAC/CI/opérateur)",
+    "détecteur RF toute fréquence (balayage rtl_power + base RF-Protocol-Database 692 protocoles Sub-GHz)",
 ]

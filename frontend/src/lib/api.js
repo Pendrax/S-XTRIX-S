@@ -122,6 +122,13 @@ export const api = {
   tetraStop: () => client.post("/tetra/stop").then((r) => r.data),
   tetraVoices: () => client.get("/tetra/voices").then((r) => r.data),
   tetraVoiceUrl: (name) => `${API}/tetra/voice/${encodeURIComponent(name)}`,
+  imsiList: () => client.get("/imsi").then((r) => r.data),
+  imsiClear: () => client.delete("/imsi").then((r) => r.data),
+  rfStats: () => client.get("/rf/stats").then((r) => r.data),
+  rfProtocols: (params) => client.get("/rf/protocols", { params }).then((r) => r.data),
+  rfSweepStatus: () => client.get("/rf/sweep/status").then((r) => r.data),
+  rfSweepStart: (payload) => client.post("/rf/sweep/start", payload).then((r) => r.data),
+  rfSweepStop: () => client.post("/rf/sweep/stop").then((r) => r.data),
 
   captureFrames: (since = 0) => client.get("/capture/frames", { params: { since } }).then((r) => r.data),
   clearCaptureFrames: () => client.post("/capture/frames/clear").then((r) => r.data),

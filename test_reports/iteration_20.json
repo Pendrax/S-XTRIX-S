@@ -1,0 +1,28 @@
+{
+  "summary": "Iteration 20 — IMSI Catcher + RF Detector modules tested end-to-end. Backend: 14/14 pytest passed against public URL (version 2.4.0, /api/imsi GET+DELETE with correct empty/stats/listening shape, /api/rf/stats total=692 v4.0.0 with 54 categories, /api/rf/protocols filters q/band/category, /api/rf/sweep/status returns installed=false with 5 bands including subghz, /api/rf/sweep/start returns clean HTTP 400 'rtl_power introuvable' in cloud as expected, /api/rf/sweep/stop returns 200, no regression on /cells /tetra/status /hardware /capture/tools). Frontend: v2.4.0 badge visible; /imsi page shows heading, imsi-stats, imsi-empty ('Aucune identité capturée'), imsi-search, imsi-clear, 95M730c attribution; /rf page: rf-tab-sweep + rf-tab-db present, rf-unavailable banner shown, rf-band select, rf-start-btn correctly DISABLED, rf-signals-empty visible; DB tab renders 300 rows initially, rf-db-footer + rf-category + rf-ism-band + rf-search all present; search 'acurite' filters to 8 rows; category filter reduces to 89 rows. Regression pages /live /map /tetra /paging /multirx all load.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "/rf → Base de protocoles", "issues": ["Two React console warnings: 'Encountered two children with the same key' when rendering the protocol list — likely duplicate device_id (or missing device_id) used as React key. Non-blocking but should use a composite/index-based key or dedupe on load."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter20_imsi_rf.py", "/app/test_reports/pytest/iter20.xml"],
+  "action_items": [
+    "Fix React duplicate-key warning in RfDetector.jsx protocol table (use composite key like `${d.device_id}-${idx}` or dedupe)."
+  ],
+  "critical_code_review_comments": [
+    "server.py is ~1134 lines — consider splitting endpoints by domain (imsi/rf/tetra/paging) into APIRouters for maintainability.",
+    "rf_detector._DB is a module-level cache with no lock; safe here since load is idempotent, but consider async lock if hot-reload triggers concurrent first-loads.",
+    "imsi_catcher._by_value is unbounded in-memory dict; add TTL / max size to avoid unbounded growth in long local captures."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter20_imsi_rf.py"],
+  "success_rate": {"backend": "100%", "frontend": "100%"},
+  "test_credentials": "N/A (no auth)",
+  "seed_data_creation": "None",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "Regression suite is /app/backend/tests/test_iter20_imsi_rf.py — reuse for /api/imsi and /api/rf/*. RTL-SDR-dependent endpoints are correctly gated with HTTP 400 in cloud, DO NOT flag as bugs. RF DB has 692 devices, 54 categories; band label for 433 uses string '433 MHz ISM'. Frontend shadcn Select requires click trigger + wait 200-400ms + click role=option. Only known minor issue: duplicate React key warning on /rf DB tab.",
+  "rca of the issue": "Duplicate React key warning: the RF protocol JSON contains multiple entries sharing the same device_id (or empty), causing React to warn when rendering ~300 rows. Fix by using `key={`${d.device_id || 'x'}-${idx}`}` or by deduping devices on load in rf_detector._load_db."
+}

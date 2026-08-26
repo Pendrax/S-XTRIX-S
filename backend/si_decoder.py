@@ -223,6 +223,70 @@ def decode_lai(o: bytes) -> dict:
 
 
 # ---------------- System Information bodies ----------------
+def _mobile_identity(ie: bytes):
+    """Decode a Mobile Identity IE value (TS 24.008 §10.5.1.4). Real bits only."""
+    if not ie:
+        return None
+    typ = ie[0] & 0x07
+    if typ == 4:                                    # TMSI / P-TMSI
+        if len(ie) < 5:
+            return None
+        return {"type": "tmsi", "value": ie[1:5].hex().upper()}
+    if typ in (1, 2, 3):                            # IMSI / IMEI / IMEISV (BCD)
+        digits = [ie[0] >> 4]
+        for b in ie[1:]:
+            digits.append(b & 0x0F)
+            digits.append(b >> 4)
+        s = "".join(str(d) for d in digits if d <= 9)
+        if 5 <= len(s) <= 16:
+            return {"type": {1: "imsi", 2: "imei", 3: "imeisv"}[typ], "value": s}
+    return None
+
+
+def _valid_tmsi(hexv: str) -> bool:
+    return hexv not in ("00000000", "FFFFFFFF")
+
+
+def decode_paging(msg_type: int, body: bytes) -> list:
+    """Extract Mobile Identities (IMSI/TMSI) from a Paging Request 1/2/3.
+
+    Native, Wireshark-free equivalent of the CCCH parsing behind
+    TheEyeOfCyber/95M730c, done on real decoded bits. Only the identities the
+    network actually paged are returned — nothing is fabricated.
+    """
+    ids = []
+    if not body:
+        return ids
+    if msg_type == 0x21:                            # Paging Request Type 1
+        if len(body) < 2:
+            return ids
+        l1 = body[1]
+        m1 = _mobile_identity(body[2:2 + l1])
+        if m1:
+            ids.append(m1)
+        rest = body[2 + l1:]
+        if len(rest) >= 2 and rest[0] == 0x17:      # Mobile Identity 2 (TLV)
+            l2 = rest[1]
+            m2 = _mobile_identity(rest[2:2 + l2])
+            if m2:
+                ids.append(m2)
+    elif msg_type == 0x22:                          # Paging Request Type 2
+        if len(body) >= 9:
+            ids.append({"type": "tmsi", "value": body[1:5].hex().upper()})
+            ids.append({"type": "tmsi", "value": body[5:9].hex().upper()})
+        rest = body[9:]
+        if len(rest) >= 2 and rest[0] == 0x17:      # Mobile Identity 3 (TLV)
+            l3 = rest[1]
+            m3 = _mobile_identity(rest[2:2 + l3])
+            if m3:
+                ids.append(m3)
+    elif msg_type == 0x24:                          # Paging Request Type 3
+        for off in (1, 5, 9, 13):
+            if len(body) >= off + 4:
+                ids.append({"type": "tmsi", "value": body[off:off + 4].hex().upper()})
+    return [i for i in ids if i["type"] != "tmsi" or _valid_tmsi(i["value"])]
+
+
 def decode_si_body(msg_type: int, body: bytes) -> dict:
     """Decode the body (after pseudo-length/PD/message-type) of an SI message."""
     out = {}
@@ -267,6 +331,10 @@ def decode_si_body(msg_type: int, body: bytes) -> dict:
                 {k: v for k, v in rest.items() if k != "gprs"})
             if "gprs" in rest:
                 out["gprs_indicator"] = rest["gprs"]
+    elif msg_type in (0x21, 0x22, 0x24):                # Paging Request 1/2/3
+        mids = decode_paging(msg_type, body)
+        if mids:
+            out["mobile_identities"] = mids
     return out
 
 

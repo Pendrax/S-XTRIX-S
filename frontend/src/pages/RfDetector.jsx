@@ -1,0 +1,224 @@
+import React, { useState } from "react";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { api } from "@/lib/api";
+import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import { WaveSine, Play, Stop, MagnifyingGlass, Database, WarningCircle } from "@phosphor-icons/react";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { toast } from "sonner";
+
+const fmtFreq = (hz) => (hz ? `${(hz / 1e6).toFixed(3)} MHz` : "—");
+
+const BAND_PRESETS = {
+  ism315: { lo: 313.0, hi: 317.0, label: "315 MHz ISM" },
+  ism433: { lo: 433.0, hi: 434.8, label: "433 MHz ISM" },
+  ism868: { lo: 868.0, hi: 870.0, label: "868 MHz SRD (EU)" },
+  ism915: { lo: 902.0, hi: 928.0, label: "915 MHz ISM (US)" },
+  subghz: { lo: 300.0, hi: 928.0, label: "Sub-GHz complet" },
+};
+
+function SignalCard({ s }) {
+  const m = s.match || {};
+  return (
+    <div className="border border-border rounded-sm p-2.5 bg-surface" data-testid={`rf-signal-${s.freq_mhz}`}>
+      <div className="flex items-center gap-3 flex-wrap">
+        <span className="mono text-sm font-bold text-signal-active">{s.freq_mhz} MHz</span>
+        <span className="mono text-[10px] text-muted-foreground">{s.peak_dbm} dBm · SNR {s.snr_db} dB · BW {s.bandwidth_khz} kHz</span>
+        {m.band && <span className="mono text-[10px] px-1.5 py-0.5 rounded-sm border border-primary/40 text-primary">{m.band}</span>}
+      </div>
+      {(m.exact_count > 0 || m.band_count > 0) && (
+        <div className="mt-1.5 space-y-1">
+          {m.exact?.length > 0 && (
+            <div className="text-[10px]">
+              <span className="text-signal-alert font-semibold">Correspondance exacte ({m.exact_count}) : </span>
+              <span className="text-foreground">{m.exact.map((d) => `${d.manufacturer || ""} ${d.name}`.trim()).slice(0, 4).join(" · ")}</span>
+            </div>
+          )}
+          {m.band_count > 0 && (
+            <div className="text-[10px] text-muted-foreground">
+              Autres dans la bande ({m.band_count}) : {m.band_matches?.slice(0, 4).map((d) => d.name).join(" · ")}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default function RfDetector() {
+  const qc = useQueryClient();
+  const [tab, setTab] = useState("sweep");
+  const [band, setBand] = useState("ism433");
+  const [gain, setGain] = useState("");
+  // DB browser filters
+  const [q, setQ] = useState("");
+  const [cat, setCat] = useState("all");
+  const [ismBand, setIsmBand] = useState("all");
+
+  const { data: st } = useQuery({ queryKey: ["rf-sweep"], queryFn: api.rfSweepStatus, refetchInterval: 2000 });
+  const { data: stats } = useQuery({ queryKey: ["rf-stats"], queryFn: api.rfStats });
+  const { data: protos } = useQuery({
+    queryKey: ["rf-protocols", q, cat, ismBand],
+    queryFn: () => api.rfProtocols({ q, category: cat === "all" ? "" : cat, band: ismBand === "all" ? "" : ismBand, limit: 300 }),
+  });
+
+  const startM = useMutation({
+    mutationFn: () => api.rfSweepStart({ band, gain: gain.trim() || undefined }),
+    onSuccess: () => { toast.success("Balayage RF démarré"); qc.invalidateQueries({ queryKey: ["rf-sweep"] }); },
+    onError: (e) => toast.error(e?.response?.data?.detail || "Démarrage impossible"),
+  });
+  const stopM = useMutation({ mutationFn: api.rfSweepStop, onSuccess: () => { toast.info("Balayage arrêté"); qc.invalidateQueries({ queryKey: ["rf-sweep"] }); } });
+
+  const running = !!st?.running;
+  const installed = !!st?.installed;
+  const seen = st?.seen || [];
+  const live = st?.signals || [];
+  const bands = st?.bands || {};
+  const bandOptions = Object.keys(bands).length ? bands : BAND_PRESETS;
+  const categories = stats?.categories ? Object.entries(stats.categories).sort((a, b) => b[1] - a[1]) : [];
+  const ismLabels = ["300–350 MHz", "390 MHz", "433 MHz ISM", "780 MHz", "868 MHz SRD", "915 MHz ISM"];
+  const devices = protos?.devices || [];
+
+  return (
+    <div className="flex flex-col h-full min-h-0" data-testid="rf-page">
+      <div className="px-4 py-2.5 border-b border-border flex items-center gap-3 flex-wrap">
+        <WaveSine size={16} className="text-primary" />
+        <span className="text-sm font-semibold">Détecteur RF — toute fréquence</span>
+        <span className="text-[10px] mono text-muted-foreground" data-testid="rf-db-count">
+          base : {stats?.total || 0} protocoles · v{stats?.version || "?"}
+        </span>
+        <div className="ml-auto flex gap-2">
+          {[["sweep", "Balayage RF"], ["db", "Base de protocoles"]].map(([k, label]) => (
+            <button key={k} data-testid={`rf-tab-${k}`} onClick={() => setTab(k)}
+              className={`h-7 px-3 rounded-sm text-[11px] border transition-colors ${k === tab
+                ? "border-primary bg-primary/15 text-primary" : "border-border text-muted-foreground hover:bg-white/5"}`}>
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {tab === "sweep" ? (
+        <div className="flex-1 flex flex-col min-h-0" data-testid="rf-sweep">
+          <div className="p-4 space-y-3 border-b border-border">
+            <p className="text-[11px] text-muted-foreground leading-snug">
+              Balaye une bande <span className="font-semibold">ISM Sub-GHz</span> via <span className="mono">rtl_power</span>, détecte les porteuses au-dessus du plancher de bruit
+              et identifie chaque fréquence active à partir de la base <a href="https://github.com/Ringmast4r/RF-Protocol-Database" target="_blank" rel="noreferrer" className="text-primary underline">RF-Protocol-Database</a> (692 signatures).
+              Nécessite la clé RTL-SDR (local).
+            </p>
+            {st && !installed && (
+              <div className="text-[10px] mono text-signal-alert flex items-center gap-1" data-testid="rf-unavailable">
+                <WarningCircle size={12} /> rtl_power introuvable — balayage disponible en local (RTL-SDR)
+              </div>
+            )}
+            <div className="flex items-end gap-3 flex-wrap">
+              <div className="w-56">
+                <label className="text-[9px] uppercase tracking-wider text-muted-foreground">Bande</label>
+                <Select value={band} onValueChange={setBand} disabled={running}>
+                  <SelectTrigger data-testid="rf-band" className="h-9 mt-0.5 rounded-sm text-xs mono bg-surface border-border"><SelectValue /></SelectTrigger>
+                  <SelectContent className="bg-surface-elevated border-border">
+                    {Object.entries(bandOptions).map(([k, v]) => (
+                      <SelectItem key={k} value={k} className="text-xs mono">{v.label} ({v.lo}–{v.hi} MHz)</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="w-20">
+                <label className="text-[9px] uppercase tracking-wider text-muted-foreground">Gain</label>
+                <Input value={gain} disabled={running} onChange={(e) => setGain(e.target.value)} placeholder="auto"
+                  className="h-9 rounded-sm text-sm mono mt-0.5" data-testid="rf-gain" />
+              </div>
+              {running ? (
+                <Button data-testid="rf-stop-btn" variant="outline" onClick={() => stopM.mutate()}
+                  className="h-9 gap-1.5 rounded-sm border-signal-alert text-signal-alert"><Stop size={15} /> Arrêter</Button>
+              ) : (
+                <Button data-testid="rf-start-btn" onClick={() => startM.mutate()} disabled={startM.isPending || !installed}
+                  className="h-9 gap-1.5 rounded-sm"><Play size={15} weight="fill" /> Lancer le balayage</Button>
+              )}
+              {running && (
+                <span className="mono text-[10px] text-muted-foreground" data-testid="rf-sweep-info">
+                  {st.sweeps} balayage(s) · plancher {st.noise_floor_dbm ?? "?"} dBm · {live.length} signal(aux)
+                </span>
+              )}
+            </div>
+            {st?.error && <div className="text-[11px] text-signal-alert" data-testid="rf-error">{st.error}</div>}
+          </div>
+          <ScrollArea className="flex-1">
+            <div className="p-4 space-y-2 max-w-4xl" data-testid="rf-signals">
+              {seen.length === 0 ? (
+                <div className="text-center py-14 text-muted-foreground" data-testid="rf-signals-empty">
+                  <WaveSine size={30} className="mx-auto mb-3 opacity-40" />
+                  <p className="text-sm">Aucun signal détecté</p>
+                  <p className="text-[11px] mt-1">Lancez un balayage sur une bande ISM (RTL-SDR requis).</p>
+                </div>
+              ) : (
+                <>
+                  <div className="text-[10px] uppercase tracking-wider text-muted-foreground">Fréquences actives détectées ({seen.length})</div>
+                  {seen.map((s) => <SignalCard key={s.freq_mhz} s={s} />)}
+                </>
+              )}
+            </div>
+          </ScrollArea>
+        </div>
+      ) : (
+        <div className="flex-1 flex flex-col min-h-0" data-testid="rf-db">
+          <div className="p-4 border-b border-border flex items-end gap-3 flex-wrap">
+            <div className="relative flex-1 min-w-[220px]">
+              <label className="text-[9px] uppercase tracking-wider text-muted-foreground">Recherche</label>
+              <MagnifyingGlass size={13} className="absolute left-2 top-[26px] text-muted-foreground" />
+              <Input data-testid="rf-search" value={q} onChange={(e) => setQ(e.target.value)}
+                placeholder="nom, fabricant…" className="h-9 pl-7 rounded-sm text-sm mt-0.5" />
+            </div>
+            <div className="w-56">
+              <label className="text-[9px] uppercase tracking-wider text-muted-foreground">Catégorie</label>
+              <Select value={cat} onValueChange={setCat}>
+                <SelectTrigger data-testid="rf-category" className="h-9 mt-0.5 rounded-sm text-xs bg-surface border-border"><SelectValue /></SelectTrigger>
+                <SelectContent className="bg-surface-elevated border-border max-h-72">
+                  <SelectItem value="all" className="text-xs">Toutes catégories</SelectItem>
+                  {categories.map(([c, n]) => <SelectItem key={c} value={c} className="text-xs">{c} ({n})</SelectItem>)}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="w-44">
+              <label className="text-[9px] uppercase tracking-wider text-muted-foreground">Bande ISM</label>
+              <Select value={ismBand} onValueChange={setIsmBand}>
+                <SelectTrigger data-testid="rf-ism-band" className="h-9 mt-0.5 rounded-sm text-xs bg-surface border-border"><SelectValue /></SelectTrigger>
+                <SelectContent className="bg-surface-elevated border-border">
+                  <SelectItem value="all" className="text-xs">Toutes bandes</SelectItem>
+                  {ismLabels.map((b) => <SelectItem key={b} value={b} className="text-xs">{b}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+          <ScrollArea className="flex-1">
+            <div className="min-w-[820px]">
+              <div className="grid grid-cols-[1.8fr_1fr_1.4fr_0.9fr_0.9fr] gap-2 px-4 py-1.5 text-[9px] uppercase tracking-wider text-muted-foreground border-b border-border sticky top-0 bg-surface z-10">
+                <span>Appareil</span><span>Fabricant</span><span>Catégorie</span><span>Modulation</span><span>Fréquence</span>
+              </div>
+              {devices.length === 0 ? (
+                <div className="text-center py-16 text-muted-foreground" data-testid="rf-db-empty">
+                  <Database size={30} className="mx-auto mb-3 opacity-40" />Aucun protocole trouvé
+                </div>
+              ) : (
+                devices.map((d, idx) => (
+                  <div key={`${d.device_id || "x"}-${idx}`} data-testid={`rf-proto-${d.device_id || idx}`}
+                    className="grid grid-cols-[1.8fr_1fr_1.4fr_0.9fr_0.9fr] gap-2 px-4 py-1.5 text-[11px] border-b border-border/40 hover:bg-white/5 items-center">
+                    <span className="text-foreground">{d.name}</span>
+                    <span className="text-muted-foreground truncate">{d.manufacturer || "—"}</span>
+                    <span className="text-muted-foreground truncate">{d.category || "—"}</span>
+                    <span className="mono text-[10px] text-primary truncate">{d.modulation || "—"}</span>
+                    <span className="mono text-[10px]">{fmtFreq(d.frequency)}</span>
+                  </div>
+                ))
+              )}
+              <div className="px-4 py-2 text-[10px] text-muted-foreground" data-testid="rf-db-footer">
+                {protos?.count || 0} affiché(s) sur {protos?.total || 0} protocoles
+              </div>
+            </div>
+          </ScrollArea>
+        </div>
+      )}
+    </div>
+  );
+}
