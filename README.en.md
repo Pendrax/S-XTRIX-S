@@ -4,16 +4,16 @@
 
 # 📡 S XTRIX S PASSIF
 
-### Passive radio-cell mapping & analysis · Rogue BTS / IMSI-catcher detector
+### Passive multi-protocol SIGINT platform · Rogue BTS / IMSI-catchers · Direction finding · Counter-surveillance · 24/7 monitoring
 
 *100% passive · 100% legal · 0 simulated data — real signals only*
 
-![Version](https://img.shields.io/badge/version-1.7.0-06B6D4?style=flat-square)
+![Version](https://img.shields.io/badge/version-2.9.0-06B6D4?style=flat-square)
 ![Passive](https://img.shields.io/badge/mode-100%25%20passive-2ea44f?style=flat-square)
 ![Legal](https://img.shields.io/badge/use-legal%20only-blue?style=flat-square)
 ![Stack](https://img.shields.io/badge/stack-React%20%C2%B7%20FastAPI%20%C2%B7%20MongoDB-8957e5?style=flat-square)
 ![Real Data](https://img.shields.io/badge/data-real%20only-orange?style=flat-square)
-![Radio](https://img.shields.io/badge/radio-RTL--SDR%20%2B%20gr--gsm-critical?style=flat-square)
+![Radio](https://img.shields.io/badge/radio-RTL--SDR%20%C2%B7%20KrakenSDR%20%C2%B7%20HackRF-critical?style=flat-square)
 ![License](https://img.shields.io/badge/license-MIT-yellow?style=flat-square)
 
 [🇫🇷 Français](./README.md) · 🇬🇧 English · 🚀 [Install](./INSTALL.md) · 🐳 [Docker](./DOCKER.md)
@@ -24,13 +24,13 @@
 
 ## 🛰️ What is it?
 
-**S XTRIX S PASSIF** is a **local** app that *passively* listens to the radio cells around you, **maps them in real time** and spots **fake base stations** (Rogue BTS / IMSI-catchers) with a threat-scoring engine.
+**S XTRIX S PASSIF** is a **local passive SIGINT platform**. It *passively* listens to the radio spectrum around you, **maps cells and emitters in real time**, spots **fake base stations** (Rogue BTS / IMSI-catchers), **locates suspicious sources through direction finding**, detects **hostile scanners watching you** and can **monitor a site 24/7** with automatic alerts.
 
-Everything comes from your own hardware: an **RTL-SDR dongle** + `gr-gsm` demodulate the GSM broadcast channel, the app decodes the **real GSMTAP frames** (SI1/SI2/SI3/SI4), derives the cells, their **neighbours** and their **A5 ciphering**, and alerts you the moment something looks wrong.
+Starting from the GSM core (RTL-SDR + `gr-gsm`), the tool now covers a broad range of protocols: **GSM/2G**, **LTE/5G** signalling (bands), **TETRA**, **trunked digital radio** (P25 / DMR / NXDN / Motorola / EDACS…) and **Sub-GHz** (433 / 868 / 915 MHz).
 
-> 🔒 **Strictly passive & legal**: no transmission, no interception of content, no interference. It only observes what the network broadcasts publicly (BCCH/CCCH).
+> 🔒 **Strictly passive & legal**: no transmission, no interception of content, no interference. It only observes what is broadcast publicly (BCCH/CCCH, beacons, signalling headers).
 >
-> 🚫 **Zero fabricated data**: no simulation generator, no default GPS coordinates, no external database. A value that was not observed stays "not observed".
+> 🚫 **Zero fabricated data**: no simulation generator, no default GPS coordinates, no external database. A value that was not observed stays "not observed". Without hardware, the relevant features answer an explicit **HTTP 400**.
 
 ---
 
@@ -52,7 +52,65 @@ Everything comes from your own hardware: an **RTL-SDR dongle** + `gr-gsm` demodu
 
 ---
 
-## 📡 Real-time radio chain
+## 🧩 Modules
+
+The interface is organised into **5 groups** (collapsible sidebar). Every module runs 100% on real data; hardware features are unavailable in the cloud (explicit 400 response) and active locally with the hardware.
+
+### 📥 Capture & Real-Time
+
+| Module | Purpose |
+|---|---|
+| 🌊 **Live Scan** | Real-time signal console, event timeline, stat cards, GSMTAP **frames/s** counter, gr-gsm/CSV import |
+| 💓 **24/7 Station** | Persistent autonomous mode with a **watchdog** (restarts the sweep by itself) + **webhook alerts** (A5/0, paging flood, new IMSI, RF sensor) and a delivery log |
+| 🗂️ **Multi-Receiver** | Several ARFCNs in parallel: **multi-dongle** mode (one `grgsm_livemon` per dongle) or **wideband** (auto-generated GNU Radio flowgraph) |
+| 🦈 **Wireshark Capture** | Radio diagnostics, live **GSMTAP** stream (UDP 4729), SI1-SI4 decoding, **SDCCH → A5** capture, automatic sweep, manual frequency, **PCAP** export |
+
+### 🚨 Analysis & Threats
+
+| Module | Purpose |
+|---|---|
+| ⚠️ **Rogue BTS detector** | Threat scoring (Critical → Low): A5/0, abnormal signal, inconsistent LAC, empty neighbour list, forced reselection (CRO)… + persistent **threshold tuning** |
+| 🕵️ **IMSI Catcher** | Extracts **IMSI / TMSI / LAC / CI** from real Paging Requests (native port of **95M730c**, no pyshark) — downlink signalling only |
+| 🪪 **TMSI / Identities** | **EAP-SIM/AKA decoder** (pseudonym → IMSI, AES-128) + **MSISDN→TMSI mapper** by set intersection + **target lock** (alert on re-paging, optional **auto direction finding**) |
+| 🛡️ **Counter-surveillance (TSCM)** | Detects **hostile scanners** watching you: active probe / targeted listening / sequential sweep, device fingerprint + 0-10 threat score |
+| 🔔 **Paging detector** | Counts real **Paging Requests** per ARFCN (sliding window) → alert above threshold (IMSI-catcher / StingRay signature) |
+| 🔗 **Correlation** | Cross-session persistence · **mobile** IMSI-catcher · global campaign view |
+| 🔓 **Cipher history** | **Per-cell A5 timeline** with **downgrade → A5/0** detection (IMSI-catcher signature) + reinforced alarm |
+
+### 🗺️ Map & Replay
+
+| Module | Purpose |
+|---|---|
+| 🗺️ **Map & Cells** | Cells coloured by **threat level** (or operator), flags, real-time GPS position, **live sweep map** (animated halo, BAL badge) |
+| 🧭 **Direction finding** | **KrakenSDR** (5 coherent channels): bearing → **triangulation** (confidence-weighted least squares, covariance **uncertainty ellipse**) + **RSSI trilateration**, receiver GPS track |
+| 🎯 **SIGINT / RF Map** | Multi-protocol detections (GSM / WiFi / BLE / PMR-446) coloured + Karma/Pineapple/Rogue flag + log-distance **RSSI triangulation** |
+| 📶 **Spectrum / Frequencies** | Rendering of detected frequencies (2G/3G/4G/5G, EARFCN/UARFCN/NR-ARFCN math) + waterfall |
+| ⏱️ **Time replay** | Time slider (play/pause · ×1/×2/×4) replaying the appearance of detections + activity histogram |
+| 🌍 **Community base** | All cells **merged** (multi-session) with a **reliability score** · 100% crowdsourced, no government database |
+
+### 🔬 Decoding & RF
+
+| Module | Purpose |
+|---|---|
+| 〰️ **RF detector** | **All-frequency** sweep (`rtl_power` / wideband SDR) + **RF-Protocol-Database** (692 Sub-GHz protocols) + real **rtl_433** decoding (433/868/915 MHz) |
+| 🔢 **GSM decoding** | Detailed frame transcription (Wireshark-style tree), hex decoder, observed radio measurements |
+| 📻 **TETRA decoder** | **tetra-kit** chain (π/4-DQPSK): frames, SSI/GSSI, SDS, ciphering, **decoded voice** (built-in audio players) |
+| 📡 **GopherTrunk** | Bridge to the **trunked** scanner (P25/DMR/TETRA/NXDN/Motorola/EDACS/LTR/MPT1327…): **live map** of calls per talkgroup (animated trail) + **time replay** |
+| 🎙️ **File decoder** | **IQ (.cfile)** recording (`rtl_sdr`) with **quality control** (RMS/clipping/DC) + `grgsm_decode` decoding + mini-player for decoded voice |
+
+### 🧰 Tools
+
+| Module | Purpose |
+|---|---|
+| 🔏 **Crypto & Integrity** | SHA-256/512 fingerprints of artefacts (chain of custody), session manifest, hash calculator / verifier |
+| ⏪ **Session Replay** | **GSMTAP PCAP** export, artefacts, event/cell tables, cross-session comparison |
+| 🧠 **AI Assistant** | **100% local (Ollama, `mistral`)** SIGINT analyst: contextual chat over your real telemetry + **protective decisions** (station, flag cell, direction finding), opt-in auto-defense |
+
+> 🧾 **Signed field report** — from the top bar (**Report** button), export a professional **PDF** or **CSV** with **SHA-256 fingerprint + HMAC signature** (verifiable, deterministic chain of custody).
+
+---
+
+## 📡 Real-time GSM radio chain (detail)
 
 | | Feature | Description |
 |---|---|---|
@@ -63,7 +121,6 @@ Everything comes from your own hardware: an **RTL-SDR dongle** + `gr-gsm` demodu
 | 🚨 | **Instant A5/0 alert** | **Audible + visual** alarm as soon as missing encryption (A5/0) is observed — a classic IMSI-catcher signature |
 | 🔄 | **Automatic ARFCN sweep** | `grgsm_livemon` demodulates one channel at a time: the sweep hops by itself, records what was picked up per channel and **skips silent channels** after 8 s |
 | 🎚️ | **Hand-typed frequency** | Type **943.8 MHz** instead of an ARFCN: the app shows the mapping (`↔ ARFCN 44 · P-GSM900`), the offset from the channel centre, and keeps your **last 6 frequencies** |
-| 🦈 | **Wireshark export** | Live **GSMTAP** stream (filter `gsmtap`, UDP 4729) + replayable **PCAP** files |
 
 ### 🔄 Sweep sources
 
@@ -79,33 +136,32 @@ Options: dwell per channel (10-120 s), **continuous loop** or single pass, skip 
 
 ---
 
-## 🧭 Analysis, map & threats
-
-| | Feature | Description |
-|---|---|---|
-| 🗺️ | **Interactive map** | Cells coloured by **threat level** (or by operator), threat flags, real-time GPS position, recorded track |
-| 🔴 | **Live sweep map** | Live banner (current ARFCN, progress, cycle), **animated halo** on cells just picked up, **BAL** badge and a "sweep discoveries only" filter |
-| 🚨 | **Rogue BTS detector** | Threat scoring (Critical → Low) with detailed indicators: A5/0 ciphering, abnormal signal, inconsistent LAC, empty neighbour list, forced reselection (CRO)… |
-| ⚙️ | **Threshold tuning** | Adjust indicator **weights** and **thresholds** (levels, strong-signal dBm, CRO, distances) to your field — persisted |
-| 🔥 | **Heatmap** | IMSI-catcher detection hotspots aggregated **over time** |
-| 🔗 | **Advanced correlation** | Cross-session persistence · **mobile** IMSI-catcher · global campaign view |
-| ⏱️ | **Time replay** | Time slider (play/pause · ×1/×2/×4) replaying the **appearance of detections** + activity histogram |
-| 🛰️ | **Community base** | All cells **merged** (multi-session) with a **reliability score** · 100% crowdsourced, no government database |
-| 📶 | **Spectrum view** | Rendering of detected frequencies (2G/3G/4G/5G, EARFCN/UARFCN/NR-ARFCN math) |
-| 🧬 | **GSM transcription** | Detailed frame decoding (Wireshark-style tree) |
-| ⚡ | **Real-time sync** | Continuous, persistent import from the **S XTRIX S** app |
-
----
-
 ## 🔌 Data sources (no simulation)
 
 | Source | Cloud ☁️ | Local 💻 | Requirements |
 |---|:---:|:---:|---|
-| 🛜 **USB RTL-SDR** (`grgsm_livemon`, `grgsm_scanner`, `grgsm_decode`) | ❌ | ✅ | Ubuntu + `rtl-sdr` + `gr-gsm` |
+| 🛜 **USB RTL-SDR** (`grgsm_livemon`, `grgsm_scanner`, `grgsm_decode`, `rtl_sdr`, `rtl_power`, `rtl_433`) | ❌ | ✅ | Ubuntu + `rtl-sdr` + `gr-gsm` |
+| 🧭 **KrakenSDR** (5-channel direction finding) | ❌ | ✅ | KrakenSDR + `krakensdr_doa` |
+| 📡 **Wideband SDR** (HackRF / USRP / bladeRF / Airspy / LimeSDR) | ❌ | ✅ | `hackrf` / `SoapySDR` / `uhd` (`./install-wideband.sh`) |
+| 📻 **TETRA** (tetra-kit) | ❌ | ✅ | tetra-kit compiled (`./install-tetra.sh`) |
+| 📡 **GopherTrunk** (trunked radio) | ❌ | ✅ | GopherTrunk binary (`./install-gophertrunk.sh`) |
 | 📱 **S XTRIX S** (real cells from your phone) | ✅ | ✅ | Connected S XTRIX account |
-| 📁 **Capture import** (gr-gsm / PCAP) | ✅ | ✅ | A file to import |
+| 📁 **Capture import** (gr-gsm / PCAP / .cfile) | ✅ | ✅ | A file to import |
 
-> ⚠️ With no dongle plugged in, every hardware feature answers an explicit **"RTL-SDR hardware missing"** (HTTP 400) — never with invented data.
+> ⚠️ With no hardware plugged in, every relevant feature answers an explicit **"hardware missing"** (HTTP 400) — never with invented data. The EAP-SIM/AKA decoder, TMSI mapper, counter-surveillance analyser, RF database, maps and triangulation work **everywhere** (real ingested data).
+
+---
+
+## 🖥️ Supported hardware
+
+| Hardware | Use |
+|---|---|
+| **RTL-SDR** (RTL2832U) | GSM/2G core, SDCCH capture, Sub-GHz (`rtl_power`/`rtl_433`) |
+| **KrakenSDR** | Direction finding (5 coherent channels) → bearing, triangulation, uncertainty ellipse |
+| **HackRF One** | Wideband sweep 1-6000 MHz (`hackrf_sweep`), LTE/5G signalling |
+| **USRP / bladeRF / Airspy / LimeSDR** | Wideband sweeps via `SoapySDR` (`soapy_power driver=…`) |
+
+Built-in **LTE/5G** presets: `lte_b20_dl`, `lte_b8_dl`, `lte_b3_dl`, `lte_b1_dl`, `lte_b7_dl`, `lte_b38`, `nr_n78` (3.5 GHz), plus WiFi 2.4/5 GHz, ADS-B 1090 MHz, GNSS L1.
 
 ---
 
@@ -129,6 +185,16 @@ chmod +x install.sh run_local.sh
 ./install.sh && ./run_local.sh
 ```
 
+### ➕ Optional modules (opt-in, local hardware)
+
+```bash
+./install-wideband.sh     # HackRF + SoapySDR + UHD (LTE/5G, wideband Sub-GHz sweeps)
+./install-tetra.sh        # tetra-kit (TETRA decoder + voice)
+./install-gophertrunk.sh  # GopherTrunk binary (trunked digital radio)
+```
+
+The **AI Assistant** requires a local [Ollama](https://ollama.com) (`ollama run mistral`) on `http://localhost:11434`.
+
 📘 Detailed guides: **[INSTALL.md](./INSTALL.md)** (step by step, first scan, troubleshooting) · **[DOCKER.md](./DOCKER.md)** (USB passthrough, DVB blacklist, Docker troubleshooting).
 
 ### 🔄 Updating
@@ -138,26 +204,37 @@ git pull && ./update.sh    # fast: Docker cache is kept
 ./update.sh --full         # full rebuild (recompiles gr-gsm)
 ```
 
-The **version badge** in the top-right corner must read `v1.7.0` in grey. If it turns **red "MAJ requise"**, your frontend bundle is stale → `./update.sh` then `Ctrl+Shift+R`.
+The **version badge** in the top-right corner must read `v2.9.0` in grey. If it turns **red "MAJ requise"**, your frontend bundle is stale → `./update.sh` then `Ctrl+Shift+R`.
 
 ---
 
 ## 🧱 Tech stack
 
-- **Frontend** — ⚛️ React 19 · TailwindCSS · shadcn/ui · Leaflet · React Query *(tactical dark theme)*
-- **Backend** — 🐍 FastAPI · Motor (async MongoDB) · real-time GSMTAP UDP ingestion
+- **Frontend** — ⚛️ React 19 · TailwindCSS · shadcn/ui · Leaflet · React Query · Framer Motion *(tactical dark theme)*
+- **Backend** — 🐍 FastAPI · Motor (async MongoDB) · real-time GSMTAP UDP ingestion · reportlab (reports) · cryptography (EAP/HMAC)
 - **Database** — 🍃 MongoDB
-- **Radio** — 📡 RTL-SDR + gr-gsm (`grgsm_livemon`, `grgsm_scanner`, `grgsm_decode`, `rtl_sdr`) · GSMTAP / PCAP
+- **Radio** — 📡 RTL-SDR + gr-gsm · KrakenSDR (`krakensdr_doa`) · HackRF/SoapySDR/UHD · tetra-kit · GopherTrunk · GSMTAP / PCAP
+- **AI** — 🧠 Local Ollama (`mistral`), no data leaves the machine
 
 ### 📁 Repository layout
 
 ```
-backend/          FastAPI · capture.py (GSMTAP ingestion) · si_decoder.py (SI1-SI4)
-                  sweeper.py (ARFCN sweep) · sdcch.py (A5 ciphering)
-                  grgsm_apps.py (UDP 4729 port workaround) · diagnostics.py
-frontend/         React · pages/ (Map, Threats, Capture, Replay, Spectrum…)
-                  components/ (SweepAuto, SdcchCapture, SiObserved, MapView…)
+backend/   FastAPI
+  capture.py        real-time GSMTAP ingestion       si_decoder.py   SI1-SI4 + paging
+  sweeper.py        ARFCN sweep                      sdcch.py        SDCCH → A5 capture
+  cipher_history.py A5 timeline/downgrade            grgsm_apps.py   UDP 4729 port workaround
+  kraken.py         KrakenSDR direction finding      sigint_scan.py  SIGINT / RF Map
+  tmsi_mapper.py    MSISDN→TMSI mapper + target       eap_tmsi.py     EAP-SIM/AKA decoder
+  imsi_catcher.py   IMSI/TMSI (95M730c port)         paging.py       paging-flood detector
+  rf_surveillance.py TSCM counter-surveillance        rf_detector.py  RF detector + 692-protocol DB
+  sdr_backends.py   wideband SDR (LTE/5G)            tetra.py        TETRA decoder (tetra-kit)
+  gophertrunk.py    trunked radio bridge             multirx.py      multi-receiver
+  station.py        24/7 monitoring + webhook        ai_assistant.py AI assistant (Ollama)
+  report.py         signed PDF/CSV report            iq_capture.py   IQ .cfile recording
+  diagnostics.py    radio diagnostics                xtrix.py        S XTRIX S connector
+frontend/  React · pages/ (25 modules) · components/ (MapView, SweepAuto, SdcchCapture…)
 docker-compose.yml · docker-up.sh · update.sh · install.sh · run_local.sh
+install-wideband.sh · install-tetra.sh · install-gophertrunk.sh
 tests/ · backend/tests/       integration & unit tests
 ```
 
@@ -186,13 +263,28 @@ API=http://localhost:8001 python3 tests/test_gsmtap_ingest.py
 
 ---
 
+## 🙏 Open-source ports & inspirations
+
+This platform embeds faithful ports of, or bridges to, several community SDR/SIGINT projects:
+
+- **[gr-gsm](https://github.com/ptrkrysik/gr-gsm)** / **libosmocore** — GSM demodulation & SI formulas
+- **[95M730c](https://github.com/TheEyeOfCyber/95M730c)** — IMSI/TMSI extraction (native port, no pyshark)
+- **[RF-Protocol-Database](https://github.com/Ringmast4r/RF-Protocol-Database)** — 692 Sub-GHz protocol database
+- **[tetra-kit](https://gitlab.com/larryth/tetra-kit)** — TETRA decoder
+- **[GopherTrunk](https://github.com/MattCheramie/GopherTrunk)** — trunked digital radio scanner
+- **tmsi_decoder** (acom-networks) · **tmsi-sniffer** (axilirator) — TMSI decoder/mapper
+- **rf_surveillance** (sec0ps) — TSCM counter-surveillance
+- **[KrakenSDR](https://github.com/krakenrf)** — multi-channel direction finding
+
+---
+
 ## 🛡️ Security
 
-- 🚫 **Anti-SSRF**: outbound URLs (S XTRIX connector) are validated — internal/private targets blocked
+- 🚫 **Anti-SSRF**: outbound URLs (S XTRIX connector, webhooks) are validated — internal/metadata targets blocked
 - 🔐 **Secrets encrypted at rest** (Fernet)
-- 📡 **UDP egress restricted** to loopback / private LAN for the live stream
+- 🧾 **Signed reports** (SHA-256 + HMAC) — deterministic, verifiable chain of custody
 - 🧩 **Hardened CORS**
-- 🔒 **Hardware lock**: only one process at a time on the dongle (scan / sweep / SDCCH), released automatically when a session stops
+- 🔒 **Hardware lock**: only one process at a time on the dongle (scan / sweep / SDCCH / TETRA / IQ / multi-RX / RF), released automatically when a session stops
 
 > ⚠️ **Single-user local tool** with no authentication by design. Add access protection before any public exposure.
 
