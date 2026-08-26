@@ -74,6 +74,18 @@ export const api = {
   exportPcap: (id) => client.post(`/sessions/${id}/export/pcap`).then((r) => r.data),
   artifacts: (id) => client.get(`/sessions/${id}/artifacts`).then((r) => r.data),
   downloadUrl: (artifactId) => `${API}/artifacts/${artifactId}/download?token=${encodeURIComponent(getToken() || "")}`,
+  downloadReport: async (sessionId, format = "pdf") => {
+    const res = await client.get(`/sessions/${sessionId}/report`, { params: { format }, responseType: "blob" });
+    const cd = res.headers["content-disposition"] || "";
+    const m = cd.match(/filename="?([^"]+)"?/);
+    const filename = m ? m[1] : `rapport_sxtrix.${format === "csv" ? "csv" : "pdf"}`;
+    const url = URL.createObjectURL(res.data);
+    const a = document.createElement("a");
+    a.href = url; a.download = filename;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+    return { sha: res.headers["x-report-sha256"], sig: res.headers["x-report-signature"], filename };
+  },
 
   gpsLive: () => client.get("/gps/live").then((r) => r.data),
   captureTools: () => client.get("/capture/tools").then((r) => r.data),

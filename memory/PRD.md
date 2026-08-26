@@ -317,9 +317,15 @@ Demande utilisateur : « fais tout en un lot V2 pour que toutes les fonctionnali
 - **Version 2.0.0**. Identifiants dans `/app/memory/test_credentials.md` (admin `admin@sxtrix.local` / `Sxtrix!Admin2026`).
 - **Testé (testing_agent iteration_18.json) : 100 %** — backend 23/23 (pytest `tests/test_auth_v2.py`), frontend 35/35 (login/redirect/RBAC/15 pages sous auth/déconnexion). Durcissements post-review appliqués et re-vérifiés (curl) : auto-rétrogradation admin bloquée (400), écriture viewer refusée + auditée (403 + `api.forbidden`), `X-Forwarded-For`.
 
+## V2 Phase 2 (itération 38) : Rapport de terrain signé PDF/CSV (v2.1.0)
+Choix utilisateur « 1 » → Rapport Pro Signé (sans clé).
+- **Backend `report.py`** : `gather(session_id)` collecte session + cellules (`db.cells` via `session_ids`) + événements + `cipher_events` (chiffrement courant/séquence/bascules par cellule) + points GPS. `sign(data)` = SHA-256 + HMAC-SHA256 sur des **enregistrements de preuve canoniques** (JSON trié → empreinte déterministe, clé `REPORT_SIGNING_KEY` sinon `JWT_SECRET`). `build_pdf` (reportlab, paysage A4) : en-tête + méta, synthèse (cellules/chiffrées/A5-0/bascules/menaces/critiques/points), tableau des cellules (opérateur, PLMN, LAC, CID, ARFCN, fréq, chiffrement, bascule, GPS, obs, vu), menaces & anomalies, détail des bascules A5/0 (séquence), bloc **chaîne de custody** (SHA-256 + HMAC + note de vérification), pied de page confidentiel + n° page + empreinte courte. `build_csv` : en-tête commenté (méta + hachages) puis table cellules + table menaces.
+- **Endpoint** `GET /api/sessions/{id}/report?format=pdf|csv` → `Response` (application/pdf ou text/csv), en-têtes `Content-Disposition`, `X-Report-SHA256`, `X-Report-Signature` (exposés via CORS `expose_headers`). GET → **accessible aussi aux observateurs** ; audité (`report.export` avec le sha).
+- **Frontend** : `api.downloadReport(sessionId, format)` (axios blob + lecture des en-têtes + téléchargement navigateur + renvoi du sha) ; menu **« Rapport »** dans la `TopBar` (`report-menu-btn` → `report-pdf` / `report-csv`), toast affichant l'empreinte SHA-256. Dépendance `reportlab==5.0.1` (requirements figé).
+- **Version 2.1.0**. Testé (curl + analyse PDF + screenshot) : PDF valide et professionnel (toutes sections + SHA-256 + HMAC confirmés par analyse), CSV correct (cellule A5/0 + bascule + GPS), **empreinte déterministe** (même session → même sha = chaîne de custody vérifiable), observateur peut exporter (GET 200), menu Rapport rendu, 0 erreur console.
+
 ### V2 — Reste à faire (backlog priorisé, à enchaîner)
 - **P0 — 24/7 + alertes externes** : mode station en boucle + watchdog ; alertes **webhook** (sans clé) + **Telegram/e-mail** (nécessite clés utilisateur : bot token Telegram et/ou clé Resend/SendGrid).
-- **P0 — Rapports pro** : PDF/CSV signé horodaté (cellules, voisins, chiffrement, menaces, trace GPS, hachages SHA-256 / chaîne de custody).
 - **P1 — Moteur de détection renforcé** : ligne de base par lieu + indicateurs (paging flood, TA anormal, C2/reselection) + downgrade forcé inter-techno.
 - **P1 — SIEM/API** : sortie syslog/CEF/webhook (Splunk/ELK) + OpenAPI documenté.
 - **P2 — Radiogoniométrie** : KrakenSDR (5 canaux cohérents) → azimut + triangulation carte (nécessite matériel ; logiciel gated comme les autres fonctions RTL-SDR).

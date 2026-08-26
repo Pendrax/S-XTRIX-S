@@ -8,8 +8,8 @@ import logging
 from datetime import datetime
 from typing import List, Optional
 
-from fastapi import FastAPI, APIRouter, HTTPException, UploadFile, File, Body, Form
-from fastapi.responses import FileResponse, PlainTextResponse, JSONResponse
+from fastapi import FastAPI, APIRouter, HTTPException, UploadFile, File, Body, Form, Request
+from fastapi.responses import FileResponse, PlainTextResponse, JSONResponse, Response
 from starlette.middleware.cors import CORSMiddleware
 
 from db import db, client, now_iso, ARTIFACT_DIR
@@ -702,6 +702,29 @@ async def cipher_timeline_clear(session_id: str = None):
     return await cipher_history.clear(session_id)
 
 
+# ---------------- Signed field report (PDF / CSV) --------------------------------
+@api.get("/sessions/{session_id}/report")
+async def session_report(session_id: str, request: Request, format: str = "pdf"):
+    import report
+    try:
+        data = await report.gather(session_id)
+    except ValueError as e:
+        raise HTTPException(404, str(e))
+    actor = getattr(request.state, "user", None) or {}
+    if format == "csv":
+        content, filename, sha, sig = report.build_csv(data, actor)
+        media = "text/csv; charset=utf-8"
+    else:
+        content, filename, sha, sig = report.build_pdf(data, actor)
+        media = "application/pdf"
+    await authmod.audit(request, "report.export",
+                        {"session_id": session_id, "format": format, "sha256": sha})
+    return Response(content=content, media_type=media, headers={
+        "Content-Disposition": f'attachment; filename="{filename}"',
+        "X-Report-SHA256": sha, "X-Report-Signature": sig,
+    })
+
+
 @api.post("/capture/ingest")
 async def capture_ingest(body: dict = Body(default={})):
     """Turn the real GSMTAP frames (SI3) into observations/cells for a session."""
@@ -993,6 +1016,7 @@ app.add_middleware(
     CORSMiddleware, allow_credentials=False,
     allow_origins=os.environ.get('CORS_ORIGINS', '*').split(','),
     allow_methods=["*"], allow_headers=["*"],
+    expose_headers=["Content-Disposition", "X-Report-SHA256", "X-Report-Signature"],
 )
 
 

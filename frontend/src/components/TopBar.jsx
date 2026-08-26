@@ -9,7 +9,7 @@ import { XtrixDialog } from "@/components/XtrixDialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { Play, Stop, Usb, GpsFix, Bell, BellSlash, Lightning, UserCircle, SignOut, UserGear, ClipboardText } from "@phosphor-icons/react";
+import { Play, Stop, Usb, GpsFix, Bell, BellSlash, Lightning, UserCircle, SignOut, UserGear, ClipboardText, Export, FilePdf, FileCsv } from "@phosphor-icons/react";
 import { isMuted, setMuted } from "@/lib/alerts";
 import { APP_VERSION, BUILD_DATE } from "@/lib/version";
 import { toast } from "sonner";
@@ -90,10 +90,51 @@ export function TopBar({ title }) {
         )}
         <XtrixDialog />
         {canWrite && <NewSessionDialog />}
+        <ReportMenu />
         <VersionBadge />
         <UserMenu />
       </div>
     </div>
+  );
+}
+
+function ReportMenu() {
+  const { active } = useSession();
+  const [busy, setBusy] = useState(false);
+  const run = async (format) => {
+    if (!active) return;
+    setBusy(true);
+    try {
+      const { sha } = await api.downloadReport(active.id, format);
+      toast.success(`Rapport ${format.toUpperCase()} généré`, {
+        description: sha ? `SHA-256 : ${sha.slice(0, 32)}…` : "Signé (chaîne de custody)",
+        duration: 8000,
+      });
+    } catch (e) {
+      toast.error(e?.response?.data?.detail || "Génération du rapport impossible");
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <button data-testid="report-menu-btn" disabled={!active || busy}
+          className="flex items-center gap-1.5 h-8 px-2.5 rounded-sm border border-border bg-surface-elevated hover:bg-white/5 transition-colors disabled:opacity-40 text-xs">
+          <Export size={15} className="text-primary" /> Rapport
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-52">
+        <DropdownMenuLabel className="text-[11px]">Rapport signé (chaîne de custody)</DropdownMenuLabel>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem data-testid="report-pdf" onClick={() => run("pdf")}>
+          <FilePdf size={15} className="mr-2 text-signal-alert" /> PDF horodaté & signé
+        </DropdownMenuItem>
+        <DropdownMenuItem data-testid="report-csv" onClick={() => run("csv")}>
+          <FileCsv size={15} className="mr-2 text-signal-active" /> CSV (preuve brute)
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 
