@@ -129,6 +129,9 @@ export const api = {
   rfSweepStatus: () => client.get("/rf/sweep/status").then((r) => r.data),
   rfSweepStart: (payload) => client.post("/rf/sweep/start", payload).then((r) => r.data),
   rfSweepStop: () => client.post("/rf/sweep/stop").then((r) => r.data),
+  stationStatus: () => client.get("/station/status").then((r) => r.data),
+  stationConfig: (payload) => client.post("/station/config", payload).then((r) => r.data),
+  stationTest: () => client.post("/station/test").then((r) => r.data),
 
   captureFrames: (since = 0) => client.get("/capture/frames", { params: { since } }).then((r) => r.data),
   clearCaptureFrames: () => client.post("/capture/frames/clear").then((r) => r.data),

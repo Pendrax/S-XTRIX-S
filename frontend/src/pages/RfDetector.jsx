@@ -1,10 +1,12 @@
 import React, { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useNavigate } from "react-router-dom";
 import { api } from "@/lib/api";
+import { useSession } from "@/context/SessionContext";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { WaveSine, Play, Stop, MagnifyingGlass, Database, WarningCircle } from "@phosphor-icons/react";
+import { WaveSine, Play, Stop, MagnifyingGlass, Database, WarningCircle, Broadcast } from "@phosphor-icons/react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "sonner";
 
@@ -18,14 +20,27 @@ const BAND_PRESETS = {
   subghz: { lo: 300.0, hi: 928.0, label: "Sub-GHz complet" },
 };
 
-function SignalCard({ s }) {
+function SignalCard({ s, onCascade, cascading }) {
   const m = s.match || {};
+  const gsm = s.gsm;
   return (
     <div className="border border-border rounded-sm p-2.5 bg-surface" data-testid={`rf-signal-${s.freq_mhz}`}>
       <div className="flex items-center gap-3 flex-wrap">
         <span className="mono text-sm font-bold text-signal-active">{s.freq_mhz} MHz</span>
         <span className="mono text-[10px] text-muted-foreground">{s.peak_dbm} dBm · SNR {s.snr_db} dB · BW {s.bandwidth_khz} kHz</span>
         {m.band && <span className="mono text-[10px] px-1.5 py-0.5 rounded-sm border border-primary/40 text-primary">{m.band}</span>}
+        {gsm && (
+          <span className="mono text-[10px] px-1.5 py-0.5 rounded-sm border border-signal-warning/50 text-signal-warning bg-signal-warning/10">
+            GSM · ARFCN {gsm.arfcn} · {gsm.band}
+          </span>
+        )}
+        {gsm && (
+          <Button data-testid={`rf-cascade-${gsm.arfcn}`} size="sm" onClick={() => onCascade(gsm.arfcn)}
+            disabled={cascading}
+            className="h-6 ml-auto gap-1 rounded-sm text-[10px] px-2">
+            <Broadcast size={12} /> Écouter (livemon ARFCN {gsm.arfcn})
+          </Button>
+        )}
       </div>
       {(m.exact_count > 0 || m.band_count > 0) && (
         <div className="mt-1.5 space-y-1">
@@ -48,6 +63,8 @@ function SignalCard({ s }) {
 
 export default function RfDetector() {
   const qc = useQueryClient();
+  const navigate = useNavigate();
+  const { activeId } = useSession();
   const [tab, setTab] = useState("sweep");
   const [band, setBand] = useState("ism433");
   const [gain, setGain] = useState("");
@@ -69,6 +86,19 @@ export default function RfDetector() {
     onError: (e) => toast.error(e?.response?.data?.detail || "Démarrage impossible"),
   });
   const stopM = useMutation({ mutationFn: api.rfSweepStop, onSuccess: () => { toast.info("Balayage arrêté"); qc.invalidateQueries({ queryKey: ["rf-sweep"] }); } });
+
+  const cascadeM = useMutation({
+    mutationFn: async (arfcn) => {
+      await api.rfSweepStop();
+      if (!activeId) { const e = new Error("no-session"); e.code = "no-session"; throw e; }
+      return api.livemonStart(activeId, { arfcn });
+    },
+    onSuccess: () => { toast.success("grgsm_livemon lancé sur le canal — redirection vers Capture"); navigate("/capture"); },
+    onError: (e) => {
+      if (e?.code === "no-session") { toast.error("Créez ou sélectionnez une session d'abord (bouton Nouvelle session)"); navigate("/capture"); }
+      else toast.error(e?.response?.data?.detail || "Impossible de lancer livemon");
+    },
+  });
 
   const running = !!st?.running;
   const installed = !!st?.installed;
@@ -155,7 +185,7 @@ export default function RfDetector() {
               ) : (
                 <>
                   <div className="text-[10px] uppercase tracking-wider text-muted-foreground">Fréquences actives détectées ({seen.length})</div>
-                  {seen.map((s) => <SignalCard key={s.freq_mhz} s={s} />)}
+                  {seen.map((s) => <SignalCard key={s.freq_mhz} s={s} onCascade={cascadeM.mutate} cascading={cascadeM.isPending} />)}
                 </>
               )}
             </div>

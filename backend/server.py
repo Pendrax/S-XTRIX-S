@@ -840,6 +840,28 @@ async def rf_sweep_stop():
     return await rf_detector.sweeper.stop()
 
 
+# ---------------- Station 24/7 (watchdog + webhook alerts) -----------------------
+@api.get("/station/status")
+async def station_status():
+    import station
+    return await station.station.status()
+
+
+@api.post("/station/config")
+async def station_config(body: dict = Body(default={})):
+    import station
+    try:
+        return await station.station.set_config(body)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@api.post("/station/test")
+async def station_test():
+    import station
+    return await station.station.test()
+
+
 # ---------------- Signed field report (PDF / CSV) --------------------------------
 @api.get("/sessions/{session_id}/report")
 async def session_report(session_id: str, format: str = "pdf"):
@@ -1126,6 +1148,11 @@ async def resume_realtime_sync():
         await gsmtap_capture.start()
     except Exception as e:
         logger.warning("Capture GSMTAP (UDP 4729) indisponible: %s", e)
+    try:
+        import station
+        await station.station.resume_on_startup()
+    except Exception as e:
+        logger.warning("Reprise Station 24/7 impossible: %s", e)
 
 
 @app.on_event("shutdown")

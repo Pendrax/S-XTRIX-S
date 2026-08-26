@@ -23,8 +23,9 @@ import MultiRx from "@/pages/MultiRx";
 import Tetra from "@/pages/Tetra";
 import ImsiCatcher from "@/pages/ImsiCatcher";
 import RfDetector from "@/pages/RfDetector";
+import Station from "@/pages/Station";
 
-const TITLES = { "/live": "Live Scan", "/spectrum": "Spectre / Fréquences", "/map": "Map & Cells", "/threats": "Détecteur Rogue BTS", "/correlations": "Corrélations / Menaces persistantes", "/timeline": "Rejeu temporel", "/community": "Base communautaire", "/cipher": "Historique du chiffrement", "/paging": "Détecteur de paging", "/multirx": "Multi-Récepteur", "/tetra": "Décodeur TETRA", "/imsi": "IMSI Catcher", "/rf": "Détecteur RF (toute fréquence)", "/decode": "Décodage GSM", "/decoder": "Décodeur de fichiers (grgsm_decode)", "/capture": "Capture Wireshark", "/integrity": "Crypto & Intégrité", "/replay": "Session Replay" };
+const TITLES = { "/live": "Live Scan", "/spectrum": "Spectre / Fréquences", "/map": "Map & Cells", "/threats": "Détecteur Rogue BTS", "/correlations": "Corrélations / Menaces persistantes", "/timeline": "Rejeu temporel", "/community": "Base communautaire", "/cipher": "Historique du chiffrement", "/paging": "Détecteur de paging", "/multirx": "Multi-Récepteur", "/tetra": "Décodeur TETRA", "/imsi": "IMSI Catcher", "/rf": "Détecteur RF (toute fréquence)", "/station": "Station 24/7", "/decode": "Décodage GSM", "/decoder": "Décodeur de fichiers (grgsm_decode)", "/capture": "Capture Wireshark", "/integrity": "Crypto & Intégrité", "/replay": "Session Replay" };
 
 function Shell({ title, children }) {
   return (
@@ -59,6 +60,7 @@ function App() {
             <Route path="/tetra" element={<Shell title={TITLES["/tetra"]}><Tetra /></Shell>} />
             <Route path="/imsi" element={<Shell title={TITLES["/imsi"]}><ImsiCatcher /></Shell>} />
             <Route path="/rf" element={<Shell title={TITLES["/rf"]}><RfDetector /></Shell>} />
+            <Route path="/station" element={<Shell title={TITLES["/station"]}><Station /></Shell>} />
             <Route path="/decode" element={<Shell title={TITLES["/decode"]}><Decoder /></Shell>} />
             <Route path="/decoder" element={<Shell title={TITLES["/decoder"]}><FileDecoder /></Shell>} />
             <Route path="/capture" element={<Shell title={TITLES["/capture"]}><Capture /></Shell>} />

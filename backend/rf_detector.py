@@ -21,6 +21,7 @@ from pathlib import Path
 from statistics import median
 
 from scan_engine import DEVICE_HOLDERS
+from gsm_decoder import arfcn_from_freq_dl
 
 DB_PATH = Path(__file__).parent / "data" / "rf_protocols.json"
 
@@ -30,6 +31,8 @@ BANDS = {
     "ism433": (433.0, 434.8, "433 MHz ISM"),
     "ism868": (868.0, 870.0, "868 MHz SRD (EU)"),
     "ism915": (902.0, 928.0, "915 MHz ISM (US)"),
+    "gsm900": (935.0, 960.0, "GSM900 DL (→ livemon)"),
+    "gsm850": (869.0, 894.0, "GSM850 DL (→ livemon)"),
     "subghz": (300.0, 928.0, "Sub-GHz complet"),
 }
 
@@ -58,6 +61,14 @@ def band_label(freq_hz):
     for lo, hi, label in ISM_BANDS:
         if lo <= freq_hz <= hi:
             return label
+    return None
+
+
+def _gsm_hint(freq_hz):
+    """If a detected carrier lands on a GSM downlink grid, return its ARFCN."""
+    m = arfcn_from_freq_dl(freq_hz / 1e6, tol_khz=120.0)
+    if m:
+        return {"arfcn": m["arfcn"], "band": m["band"], "offset_khz": m["offset_khz"]}
     return None
 
 
@@ -174,6 +185,7 @@ def _detect_signals(points, peak_db=8.0, tol_hz=200e3):
                     "peak_dbm": round(s["peak_dbm"], 1),
                     "bandwidth_khz": round((s["last_f"] - s["start_f"]) / 1e3, 1),
                     "snr_db": round(s["peak_dbm"] - floor, 1),
+                    "gsm": _gsm_hint(s["center_hz"]),
                     "match": match_frequency(s["center_hz"])})
     out.sort(key=lambda x: -x["peak_dbm"])
     return out, round(floor, 1)

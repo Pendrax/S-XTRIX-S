@@ -1,0 +1,19 @@
+{
+  "summary": "Iter21 — Station 24/7 + RF GSM cascade bands. Backend: 9/9 pytest passed (version 2.5.0, station status defaults, config persistence, validation of bad scheme & blocked metadata host with French error messages, real webhook delivery to httpbin.org with 200 + delivery record, enable/disable toggle running=true/false, /api/rf/sweep/status contains gsm900+gsm850 bands). Frontend: /station page renders with all required data-testids (station-enable, station-status, station-webhook, station-test, station-ev-a50/paging/imsi, station-wd-toggle, station-band, station-dwell, station-save, station-deliveries). Test webhook flow produced 2 delivery rows and 'Configuration station enregistrée' toast. No JS console errors. Regression: /rf /live /map /imsi /tetra /paging all load fine. Final state cleaned: webhook_url='' enabled=false.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {"ui_bugs": [], "integration_issues": [], "design_issues": []},
+  "test_report_links": ["/app/backend/tests/test_iter21_station.py", "/app/test_reports/pytest/iter21.xml"],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "station.py _blocked() only blocks 169.254.169.254 — expected per spec (LAN webhooks intentionally allowed).",
+    "Enable/disable running flag flips as expected; last_error left null in cloud since watchdog attempts sweep but sweeper not started immediately on toggle test.",
+    "Frontend Station.jsx well-structured (~176 lines), uses shadcn Select correctly for band, all data-testids present."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter21_station.py"],
+  "success_rate": {"backend": "100%", "frontend": "100%"},
+  "test_credentials": "N/A (no auth)",
+  "seed_data_creation": "None. Station config reset to {webhook_url:'', enabled:false} at end.",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "test_iter21_station.py can be reused for regression. Uses REACT_APP_BACKEND_URL with fallback to /app/frontend/.env parsing. All Station 24/7 endpoints (status/config/test) and RF sweep GSM bands verified. Cascade UI button (rf-cascade-{arfcn}) only appears with real GSM carriers — not testable in cloud (as noted in review request)."
+}
