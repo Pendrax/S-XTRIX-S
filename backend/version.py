@@ -4,10 +4,11 @@ Bump APP_VERSION whenever a user-visible feature lands, and keep
 frontend/src/lib/version.js in sync: the UI compares both and warns when a
 Docker image was not rebuilt (the React bundle is baked at image build time).
 """
-APP_VERSION = "1.8.0"
+APP_VERSION = "2.0.0"
 BUILD_DATE = "2026-06-26"
 
 FEATURES = [
+    "V2 — authentification JWT + rôles (admin/opérateur/observateur) + journal d'audit",
     "diagnostic radio (rtl_test / lsusb / gr-gsm)",
     "ingestion temps réel des trames GSMTAP en cellules",
     "compteur trames/s",
@@ -22,4 +23,6 @@ FEATURES = [
     "enregistrement d'une capture IQ (.cfile) depuis la clé RTL-SDR pour le décodeur",
     "indicateur de qualité de capture (RMS/écrêtage/DC)",
     "historique du chiffrement par cellule (frise + détection de bascule A5/0)",
+    "alarme + toast renforcés sur bascule chiffré → A5/0",
+    "mini-lecteur des voix décodées (TCH) dans la liste des fichiers",
 ]

@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { useSession } from "@/context/SessionContext";
 import { toast } from "sonner";
-import { playThreatAlert } from "@/lib/alerts";
+import { playThreatAlert, playDowngradeAlert } from "@/lib/alerts";
 import { THREAT_META } from "@/lib/format";
 
 // Logic-only: watches the active session's threats and fires a sound + visual
@@ -42,12 +42,20 @@ export function ThreatAlerts() {
     const fresh = list.filter((a) => !a5Seen.current.has(a.id));
     fresh.forEach((a) => {
       a5Seen.current.add(a.id);
-      toast.error(`TRAFIC EN CLAIR — A5/0 sur ARFCN ${a.arfcn}`, {
-        description: `${a.plmn || "PLMN ?"}${a.cid != null ? ` · CID ${a.cid}` : ""} · ${a.freq_mhz || "?"} MHz — aucun chiffrement annoncé par le réseau`,
-        duration: 12000,
-      });
+      if (a.downgrade) {
+        toast.error(`🚨 BASCULE EN CLAIR — ${a.prev} → A5/0 sur ARFCN ${a.arfcn}`, {
+          description: `${a.plmn || "PLMN ?"}${a.cid != null ? ` · CID ${a.cid}` : ""} · ${a.freq_mhz || "?"} MHz — une cellule chiffrée est repassée en clair (signature IMSI-catcher)`,
+          duration: 16000,
+        });
+      } else {
+        toast.error(`TRAFIC EN CLAIR — A5/0 sur ARFCN ${a.arfcn}`, {
+          description: `${a.plmn || "PLMN ?"}${a.cid != null ? ` · CID ${a.cid}` : ""} · ${a.freq_mhz || "?"} MHz — aucun chiffrement annoncé par le réseau`,
+          duration: 12000,
+        });
+      }
     });
-    if (fresh.length) playThreatAlert();
+    if (fresh.some((a) => a.downgrade)) playDowngradeAlert();
+    else if (fresh.length) playThreatAlert();
   }, [capAlerts]);
 
   useEffect(() => {

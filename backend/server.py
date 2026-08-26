@@ -9,7 +9,7 @@ from datetime import datetime
 from typing import List, Optional
 
 from fastapi import FastAPI, APIRouter, HTTPException, UploadFile, File, Body, Form
-from fastapi.responses import FileResponse, PlainTextResponse
+from fastapi.responses import FileResponse, PlainTextResponse, JSONResponse
 from starlette.middleware.cors import CORSMiddleware
 
 from db import db, client, now_iso, ARTIFACT_DIR
@@ -33,6 +33,8 @@ from gsm_decoder import arfcn_band, arfcn_freq_dl
 import integrity as crypto
 import threat as threatmod
 import xtrix
+import jwt as _jwt
+import auth as authmod
 
 logging.basicConfig(level=logging.INFO,
                     format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
@@ -947,6 +949,46 @@ async def compare(session_a: str, session_b: str):
 
 
 app.include_router(api)
+app.include_router(authmod.router)
+
+_PUBLIC_ENDPOINTS = {("POST", "/api/auth/login"), ("GET", "/api/version")}
+
+
+@app.middleware("http")
+async def auth_and_audit(request, call_next):
+    """Enforce authentication + RBAC on every /api route, and keep an append-only
+    audit trail of all mutating calls. Registered before CORS so CORS stays the
+    outermost middleware and 401/403 responses still carry CORS headers."""
+    path = request.url.path
+    if not path.startswith("/api") or request.method == "OPTIONS":
+        return await call_next(request)
+    if (request.method, path) in _PUBLIC_ENDPOINTS:
+        return await call_next(request)
+    token = authmod.token_from_request(request)
+    if not token:
+        return JSONResponse({"detail": "Non authentifié"}, status_code=401)
+    try:
+        user = await authmod.resolve_user(token)
+    except _jwt.ExpiredSignatureError:
+        return JSONResponse({"detail": "Session expirée — reconnectez-vous"}, status_code=401)
+    except Exception:
+        return JSONResponse({"detail": "Jeton invalide"}, status_code=401)
+    request.state.user = {k: user.get(k) for k in ("id", "email", "role", "name")}
+    mutating = request.method in ("POST", "PUT", "PATCH", "DELETE")
+    if mutating and user["role"] == "viewer" and path not in (
+            "/api/auth/logout", "/api/auth/change-password"):
+        await authmod.audit(request, "api.forbidden",
+                            {"method": request.method, "path": path}, status="fail")
+        return JSONResponse({"detail": "Lecture seule — rôle « viewer »"}, status_code=403)
+    response = await call_next(request)
+    if mutating and not path.startswith("/api/auth/"):
+        await authmod.audit(request, "api.mutate",
+                            {"method": request.method, "path": path,
+                             "status": response.status_code},
+                            status="ok" if response.status_code < 400 else "fail")
+    return response
+
+
 app.add_middleware(
     CORSMiddleware, allow_credentials=False,
     allow_origins=os.environ.get('CORS_ORIGINS', '*').split(','),
@@ -956,6 +998,13 @@ app.add_middleware(
 
 @app.on_event("startup")
 async def resume_realtime_sync():
+    try:
+        await authmod.ensure_indexes()
+        seeded = await authmod.seed_admin()
+        logger.info("Auth prête — admin %s (%s)", seeded["email"],
+                    "créé" if seeded["created"] else "existant")
+    except Exception as e:
+        logger.warning("Initialisation auth impossible: %s", e)
     try:
         await xtrix.resume_on_startup()
     except Exception as e:

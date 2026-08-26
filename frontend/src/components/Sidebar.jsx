@@ -1,6 +1,7 @@
 import React from "react";
 import { NavLink } from "react-router-dom";
-import { Waveform, MapTrifold, ClockCounterClockwise, Broadcast, Binary, ShareNetwork, WaveTriangle, Fingerprint, WarningOctagon, Path, FilmSlate, Globe, FileAudio, LockKeyOpen } from "@phosphor-icons/react";
+import { useAuth } from "@/context/AuthContext";
+import { Waveform, MapTrifold, ClockCounterClockwise, Broadcast, Binary, ShareNetwork, WaveTriangle, Fingerprint, WarningOctagon, Path, FilmSlate, Globe, FileAudio, LockKeyOpen, UserGear, ClipboardText } from "@phosphor-icons/react";
 
 const NAV = [
   { to: "/live", label: "Live Scan", icon: Waveform, testid: "nav-live" },
@@ -18,13 +19,20 @@ const NAV = [
   { to: "/replay", label: "Session Replay", icon: ClockCounterClockwise, testid: "nav-replay" },
 ];
 
+const ADMIN_NAV = [
+  { to: "/users", label: "Utilisateurs", icon: UserGear, testid: "nav-users" },
+  { to: "/audit", label: "Journal d'audit", icon: ClipboardText, testid: "nav-audit" },
+];
+
 export function Sidebar() {
+  const { isAdmin } = useAuth();
+  const items = isAdmin ? [...NAV, ...ADMIN_NAV] : NAV;
   return (
-    <aside className="w-16 shrink-0 border-r border-border bg-surface flex flex-col items-center py-4 gap-2 z-20">
+    <aside className="w-16 shrink-0 border-r border-border bg-surface flex flex-col items-center py-4 gap-2 z-20 overflow-y-auto">
       <div className="mb-4 w-10 h-10 flex items-center justify-center border border-border rounded-sm bg-surface-elevated">
         <Broadcast size={22} weight="duotone" className="text-primary" />
       </div>
-      {NAV.map((n) => {
+      {items.map((n) => {
         const Icon = n.icon;
         return (
           <NavLink

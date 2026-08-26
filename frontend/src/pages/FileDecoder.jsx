@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { UploadSimple, Play, Stop, Trash, ArrowsClockwise, FileAudio, DownloadSimple, LockKey, Waveform, RadioButton } from "@phosphor-icons/react";
+import { UploadSimple, Play, Stop, Trash, ArrowsClockwise, FileAudio, DownloadSimple, LockKey, Waveform, RadioButton, SpeakerHigh } from "@phosphor-icons/react";
 import { toast } from "sonner";
 
 const CHUNK = 4 * 1024 * 1024;
@@ -249,6 +249,10 @@ export default function FileDecoder() {
     queryKey: ["decode-status", id], queryFn: () => api.decodeFileStatus(id),
     enabled: !!id, refetchInterval: 1200,
   });
+  const { data: artifacts } = useQuery({
+    queryKey: ["decode-artifacts", id], queryFn: () => api.artifacts(id),
+    enabled: !!id, refetchInterval: 6000,
+  });
 
   const startM = useMutation({
     mutationFn: (overrideFile) => api.decodeFileStart(id, {
@@ -316,6 +320,7 @@ export default function FileDecoder() {
 
   const running = !!st?.running;
   const list = files?.files || [];
+  const voices = (artifacts || []).filter((a) => a.type === "speech-wav" || a.type === "speech");
   const isTch = mode === "TCHF" || mode === "TCHH";
   const hasSubslot = mode === "BCCH_SDCCH4" || mode === "SDCCH8";
   const selected = list.find((f) => f.name === file);
@@ -350,6 +355,30 @@ export default function FileDecoder() {
           </p>
         </div>
         <CfileCapture onDone={onCaptured} />
+        {voices.length > 0 && (
+          <div className="p-3 border-b border-border space-y-2" data-testid="decode-voices">
+            <div className="flex items-center gap-1.5">
+              <SpeakerHigh size={13} className="text-signal-active" />
+              <span className="text-[10px] font-semibold uppercase tracking-wide flex-1">Voix décodées ({voices.length})</span>
+            </div>
+            <div className="space-y-2 max-h-48 overflow-auto">
+              {voices.slice(0, 8).map((a) => (
+                <div key={a.id} data-testid={`voice-${a.id}`} className="space-y-1">
+                  <div className="mono text-[9px] text-muted-foreground truncate">{a.filename} · {fmtBytes(a.size)}</div>
+                  {a.type === "speech-wav" ? (
+                    <audio controls preload="none" src={api.downloadUrl(a.id)}
+                      className="w-full h-8" data-testid={`voice-audio-${a.id}`} />
+                  ) : (
+                    <a href={api.downloadUrl(a.id)} data-testid={`voice-dl-${a.id}`}
+                      className="inline-flex items-center gap-1 text-[10px] text-signal-active hover:underline">
+                      <DownloadSimple size={12} /> Télécharger (brut, non converti)
+                    </a>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
         <ScrollArea className="flex-1">
           <div className="p-2 space-y-1" data-testid="decode-file-list">
             {list.length === 0 && (

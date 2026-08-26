@@ -3,9 +3,40 @@ import axios from "axios";
 const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
 export const API = `${BACKEND_URL}/api`;
 
+const TOKEN_KEY = "sxtrix_token";
+export const getToken = () => localStorage.getItem(TOKEN_KEY);
+export const setToken = (t) => (t ? localStorage.setItem(TOKEN_KEY, t) : localStorage.removeItem(TOKEN_KEY));
+
 const client = axios.create({ baseURL: API });
 
+client.interceptors.request.use((config) => {
+  const t = getToken();
+  if (t) config.headers.Authorization = `Bearer ${t}`;
+  return config;
+});
+
+client.interceptors.response.use(
+  (r) => r,
+  (err) => {
+    if (err?.response?.status === 401 && !window.location.pathname.startsWith("/login")) {
+      setToken(null);
+      window.location.assign("/login");
+    }
+    return Promise.reject(err);
+  }
+);
+
 export const api = {
+  login: (email, password) => client.post("/auth/login", { email, password }).then((r) => r.data),
+  me: () => client.get("/auth/me").then((r) => r.data),
+  logout: () => client.post("/auth/logout").then((r) => r.data),
+  changePassword: (old_password, new_password) => client.post("/auth/change-password", { old_password, new_password }).then((r) => r.data),
+  listUsers: () => client.get("/auth/users").then((r) => r.data),
+  createUser: (payload) => client.post("/auth/users", payload).then((r) => r.data),
+  updateUser: (id, payload) => client.patch(`/auth/users/${id}`, payload).then((r) => r.data),
+  deleteUser: (id) => client.delete(`/auth/users/${id}`).then((r) => r.data),
+  auditLog: (params = {}) => client.get("/auth/audit", { params }).then((r) => r.data),
+
   version: () => client.get("/version").then((r) => r.data),
   hardware: () => client.get("/hardware").then((r) => r.data),
 
@@ -42,7 +73,7 @@ export const api = {
 
   exportPcap: (id) => client.post(`/sessions/${id}/export/pcap`).then((r) => r.data),
   artifacts: (id) => client.get(`/sessions/${id}/artifacts`).then((r) => r.data),
-  downloadUrl: (artifactId) => `${API}/artifacts/${artifactId}/download`,
+  downloadUrl: (artifactId) => `${API}/artifacts/${artifactId}/download?token=${encodeURIComponent(getToken() || "")}`,
 
   gpsLive: () => client.get("/gps/live").then((r) => r.data),
   captureTools: () => client.get("/capture/tools").then((r) => r.data),

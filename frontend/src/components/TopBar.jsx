@@ -1,18 +1,24 @@
 import React, { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useNavigate } from "react-router-dom";
 import { api } from "@/lib/api";
 import { useSession } from "@/context/SessionContext";
+import { useAuth } from "@/context/AuthContext";
 import { NewSessionDialog } from "@/components/NewSessionDialog";
 import { XtrixDialog } from "@/components/XtrixDialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
-import { Play, Stop, Usb, GpsFix, Bell, BellSlash, Lightning } from "@phosphor-icons/react";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { Play, Stop, Usb, GpsFix, Bell, BellSlash, Lightning, UserCircle, SignOut, UserGear, ClipboardText } from "@phosphor-icons/react";
 import { isMuted, setMuted } from "@/lib/alerts";
 import { APP_VERSION, BUILD_DATE } from "@/lib/version";
 import { toast } from "sonner";
 
+const ROLE_LABEL = { admin: "Administrateur", operator: "Opérateur", viewer: "Observateur" };
+
 export function TopBar({ title }) {
   const { sessions, activeId, setActiveId, active } = useSession();
+  const { canWrite } = useAuth();
   const qc = useQueryClient();
   const [muted, setMutedState] = useState(isMuted());
 
@@ -55,12 +61,12 @@ export function TopBar({ title }) {
         {active && (
           running ? (
             <Button data-testid="stop-scan-btn" size="sm" variant="destructive" className="h-8 gap-1.5 rounded-sm"
-              onClick={() => stopM.mutate()}>
+              onClick={() => stopM.mutate()} disabled={!canWrite}>
               <Stop size={15} weight="fill" /> Arrêter
             </Button>
           ) : (
             <Button data-testid="start-scan-btn" size="sm" className="h-8 gap-1.5 rounded-sm bg-primary"
-              onClick={() => startM.mutate()}>
+              onClick={() => startM.mutate()} disabled={!canWrite}>
               <Play size={15} weight="fill" /> Démarrer
             </Button>
           )
@@ -83,10 +89,49 @@ export function TopBar({ title }) {
           </span>
         )}
         <XtrixDialog />
-        <NewSessionDialog />
+        {canWrite && <NewSessionDialog />}
         <VersionBadge />
+        <UserMenu />
       </div>
     </div>
+  );
+}
+
+function UserMenu() {
+  const { user, logout, isAdmin } = useAuth();
+  const nav = useNavigate();
+  if (!user) return null;
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <button data-testid="user-menu-btn"
+          className="flex items-center gap-1.5 h-8 px-2 rounded-sm border border-border bg-surface-elevated hover:bg-white/5 transition-colors">
+          <UserCircle size={16} className="text-primary" />
+          <span className="text-xs mono max-w-[120px] truncate">{user.name || user.email}</span>
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-56">
+        <DropdownMenuLabel>
+          <div className="mono text-[11px] truncate">{user.email}</div>
+          <div className="text-[10px] text-muted-foreground">{ROLE_LABEL[user.role] || user.role}</div>
+        </DropdownMenuLabel>
+        <DropdownMenuSeparator />
+        {isAdmin && (
+          <>
+            <DropdownMenuItem data-testid="menu-users" onClick={() => nav("/users")}>
+              <UserGear size={14} className="mr-2" /> Utilisateurs
+            </DropdownMenuItem>
+            <DropdownMenuItem data-testid="menu-audit" onClick={() => nav("/audit")}>
+              <ClipboardText size={14} className="mr-2" /> Journal d'audit
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+          </>
+        )}
+        <DropdownMenuItem data-testid="menu-logout" onClick={logout} className="text-signal-alert focus:text-signal-alert">
+          <SignOut size={14} className="mr-2" /> Se déconnecter
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 

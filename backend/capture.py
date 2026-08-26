@@ -121,7 +121,7 @@ class CaptureListener:
                 e["ciphering"] = l3["ciphering"]
                 self._spawn(self._store_cipher(e, prev))
                 if l3["ciphering"] == "A5/0":
-                    self._raise_a5_alert(e)
+                    self._raise_a5_alert(e, prev)
 
     async def _store_cipher(self, e: dict, prev):
         """Log a cipher change for the per-cell timeline (downgrade tracking)."""
@@ -141,10 +141,17 @@ class CaptureListener:
         except Exception as ex:
             self._last_error = str(ex)
 
-    def _raise_a5_alert(self, e: dict):
-        """Trafic en clair (A5/0) réellement observé sur cet ARFCN."""
+    def _raise_a5_alert(self, e: dict, prev=None):
+        """Trafic en clair (A5/0) réellement observé sur cet ARFCN.
+
+        Un passage depuis un chiffrement actif (A5/1-3) vers A5/0 est une
+        BASCULE — la signature classique d'un IMSI-catcher — signalée plus fort
+        que l'observation d'un A5/0 déjà en place.
+        """
+        downgrade = bool(prev) and prev != "A5/0"
         alert = {"id": f"a5-{e['arfcn']}-{int(time.time())}", "arfcn": e["arfcn"],
                  "plmn": e.get("plmn"), "cid": e.get("cid"), "ciphering": "A5/0",
+                 "prev": prev, "downgrade": downgrade,
                  "freq_mhz": e.get("freq_mhz"), "ts": time.time()}
         self._alerts.append(alert)
         sid = self._ingest_session
@@ -157,10 +164,15 @@ class CaptureListener:
             ck = ""
             if all(e.get(k) is not None for k in ("mcc", "mnc", "lac", "cid")):
                 ck = cell_key(e["mcc"], e["mnc"], e["lac"], e["cid"])
-            await _emit_event(sid, "no_encryption", ck, "critical",
-                             f"Trafic NON CHIFFRÉ (A5/0) observé sur ARFCN {e['arfcn']}"
-                             + (f" — {e.get('plmn')} CID {e.get('cid')}" if e.get("plmn") else ""),
+            if alert.get("downgrade"):
+                msg = (f"BASCULE EN CLAIR ({alert['prev']} → A5/0) sur ARFCN {e['arfcn']}"
+                       + (f" — {e.get('plmn')} CID {e.get('cid')}" if e.get("plmn") else ""))
+            else:
+                msg = (f"Trafic NON CHIFFRÉ (A5/0) observé sur ARFCN {e['arfcn']}"
+                       + (f" — {e.get('plmn')} CID {e.get('cid')}" if e.get("plmn") else ""))
+            await _emit_event(sid, "no_encryption", ck, "critical", msg,
                              {"arfcn": e["arfcn"], "ciphering": "A5/0",
+                              "prev": alert.get("prev"), "downgrade": alert.get("downgrade"),
                               "source": "Cipher Mode Command (SDCCH)"})
         except Exception as ex:
             self._last_error = str(ex)
