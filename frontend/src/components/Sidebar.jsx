@@ -3,7 +3,7 @@ import { NavLink } from "react-router-dom";
 import {
   Waveform, MapTrifold, ClockCounterClockwise, Broadcast, Binary, ShareNetwork,
   WaveTriangle, Fingerprint, WarningOctagon, Path, FilmSlate, Globe, FileAudio,
-  LockKeyOpen, Stack, Bell, Radio, Detective, WaveSine, Heartbeat, Brain, SidebarSimple,
+  LockKeyOpen, Stack, Bell, Radio, Detective, WaveSine, Heartbeat, Brain, SidebarSimple, Compass,
 } from "@phosphor-icons/react";
 
 const GROUPS = [
@@ -30,6 +30,7 @@ const GROUPS = [
     label: "Carte & Rejeu",
     items: [
       { to: "/map", label: "Map & Cells", icon: MapTrifold, testid: "nav-map" },
+      { to: "/kraken", label: "Radiogoniométrie", icon: Compass, testid: "nav-kraken" },
       { to: "/spectrum", label: "Spectre / Fréquences", icon: WaveTriangle, testid: "nav-spectrum" },
       { to: "/timeline", label: "Rejeu temporel", icon: FilmSlate, testid: "nav-timeline" },
       { to: "/community", label: "Base communautaire", icon: Globe, testid: "nav-community" },

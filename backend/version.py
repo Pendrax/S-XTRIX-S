@@ -4,7 +4,7 @@ Bump APP_VERSION whenever a user-visible feature lands, and keep
 frontend/src/lib/version.js in sync: the UI compares both and warns when a
 Docker image was not rebuilt (the React bundle is baked at image build time).
 """
-APP_VERSION = "2.6.0"
+APP_VERSION = "2.7.0"
 BUILD_DATE = "2026-06-27"
 
 FEATURES = [
@@ -35,4 +35,6 @@ FEATURES = [
     "assistant IA local (Ollama/mistral : analyse des menaces, Q&R, synthèse, actions défensives)",
     "cascade rtl_433 (décodage réel des capteurs/télécommandes 433/868/915 MHz depuis le détecteur RF)",
     "navigation groupée repliable + en-têtes uniformes + transitions fluides",
+    "radiogoniométrie KrakenSDR (relèvements DoA → triangulation + trilatération RSSI → source sur carte)",
+    "station : journal d'événements persistant (A5/0 noté) + surveillance rtl_433 continue",
 ]

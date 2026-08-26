@@ -917,6 +917,54 @@ async def station_test():
     return await station.station.test()
 
 
+@api.get("/station/events")
+async def station_events(limit: int = 200):
+    import station
+    return await station.station.events(limit)
+
+
+# ---------------- KrakenSDR direction finding -----------------------------------
+@api.get("/kraken/status")
+async def kraken_status():
+    import kraken
+    return await kraken.kraken.status()
+
+
+@api.post("/kraken/config")
+async def kraken_config(body: dict = Body(default={})):
+    import kraken
+    try:
+        return await kraken.kraken.set_config(body)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@api.get("/kraken/bearings")
+async def kraken_bearings(limit: int = 300):
+    import kraken
+    return kraken.kraken.bearings(limit)
+
+
+@api.get("/kraken/fix")
+async def kraken_fix():
+    import kraken
+    return kraken.kraken.compute_fix()
+
+
+@api.post("/kraken/doa")
+async def kraken_doa(body: dict = Body(default={})):
+    """Ingest a DoA bearing (Full-POST from krakensdr_doa or a simple JSON)."""
+    import kraken
+    rec = await kraken.kraken.ingest(body, source="post")
+    return {"accepted": rec is not None, "bearing": rec}
+
+
+@api.delete("/kraken/bearings")
+async def kraken_clear():
+    import kraken
+    return await kraken.kraken.clear()
+
+
 # ---------------- Signed field report (PDF / CSV) --------------------------------
 @api.get("/sessions/{session_id}/report")
 async def session_report(session_id: str, format: str = "pdf"):
@@ -1208,6 +1256,13 @@ async def resume_realtime_sync():
         await station.station.resume_on_startup()
     except Exception as e:
         logger.warning("Reprise Station 24/7 impossible: %s", e)
+    try:
+        import kraken
+        await kraken.kraken._load()
+        if kraken.kraken._cfg.get("enabled"):
+            kraken.kraken._ensure_poll()
+    except Exception as e:
+        logger.warning("Reprise KrakenSDR impossible: %s", e)
 
 
 @app.on_event("shutdown")

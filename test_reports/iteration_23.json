@@ -1,0 +1,23 @@
+{
+  "summary": "Iteration 23: Validated KrakenSDR DoA ingestion + real triangulation/trilateration, Station rtl_433 config + journal endpoint, mouse-wheel scrolling, and Kraken/Station UI. All 16 backend pytest tests passed; UI verified for /kraken (header, status badge 'KrakenSDR hors ligne', Leaflet tiles present, fix panel, bearings list, enable toggle, config modal with base-url/min-conf/save) and /station (rtl433 toggle+bands, journal, save toast). Mouse wheel on /rf 'Base de protocoles' scrolled viewport 0→2400px. No console/page errors on tested routes. State cleaned up (bearings deleted, station rtl433 disabled).",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {"ui_bugs": [], "integration_issues": [], "design_issues": []},
+  "test_report_links": [
+    "/app/backend/tests/test_iter23_kraken_station.py",
+    "/app/test_reports/pytest/iter23.xml"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "kraken.py compute_fix triangulation uses proper weighted least-squares (Stansfield-style) with residual RMS; distinct-position guard prevents singular solutions — clean.",
+    "kraken.set_config: base_url validated for http/https only (returns 400 via HTTPException).",
+    "station.py _emit persists to db.station_events and events() excludes _id via projection {'_id':0} — correct.",
+    "MongoDB _id correctly excluded from station events listing.",
+    "Consider capping bearings history on GET (limit param exists, good)."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter23_kraken_station.py"],
+  "success_rate": {"backend": "100% (16/16)", "frontend": "100% tested flows"},
+  "seed_data_creation": "Injected 3 Kraken bearings via POST /api/kraken/doa then DELETEd for clean state. Station rtl433_watchdog toggled true then reset to false.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Real triangulation confirmed: 3 bearings (48.85/2.34@54.9°, 48.86/2.34@135.1°, 48.852/2.365@281°) → fix ≈48.854,2.349 with small error_m and trilateration RSSI-weighted centroid returned. UI: kraken-map bounding-box may report is_visible=False due to size but leaflet-tile count>0 confirms it renders. Version endpoint returns 2.7.0."
+}

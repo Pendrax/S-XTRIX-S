@@ -30,6 +30,9 @@ DEFAULT = {
     "sweep_source": "band",
     "sweep_band": "GSM900",
     "dwell_s": 20,
+    "rtl433_watchdog": False,
+    "rtl433_bands": [433.92, 868.3, 915.0],
+    "rtl433_period_s": 180,
     "session_id": None,
 }
 
@@ -51,6 +54,8 @@ class StationManager:
         self._last_tick = None
         self._last_error = None
         self._loaded = False
+        self._seen_sensors = set()
+        self._rtl_tick = 0
 
     # ---------- config persistence ----------
     async def _load(self):
@@ -80,7 +85,8 @@ class StationManager:
             self._cfg["webhook_url"] = url
         if isinstance(payload.get("events"), dict):
             self._cfg["events"] = {**self._cfg["events"], **payload["events"]}
-        for k in ("sweep_watchdog", "sweep_source", "sweep_band", "dwell_s"):
+        for k in ("sweep_watchdog", "sweep_source", "sweep_band", "dwell_s",
+                  "rtl433_watchdog", "rtl433_bands", "rtl433_period_s"):
             if k in payload:
                 self._cfg[k] = payload[k]
         if "enabled" in payload:
@@ -178,21 +184,68 @@ class StationManager:
                 continue
             self._seen_alerts.add(a["id"])
             if a.get("kind") == "paging" and ev.get("paging"):
-                await self._dispatch("paging_flood", "warning",
+                await self._emit("paging_flood", "warning",
                     f"Paging flood ARFCN {a.get('arfcn')} : {a.get('rate_per_min')}/min", a)
             elif a.get("ciphering") == "A5/0" and ev.get("a50"):
                 dg = a.get("downgrade")
                 msg = (f"BASCULE EN CLAIR {a.get('prev')} → A5/0 sur ARFCN {a.get('arfcn')}" if dg
                        else f"Trafic non chiffré A5/0 sur ARFCN {a.get('arfcn')}")
-                await self._dispatch("a5_0", "critical", msg, a)
+                await self._emit("a5_0", "critical", msg, a)
         if ev.get("imsi"):
             for i in imsi_catcher.imsi_catcher.summary()["items"]:
                 if i["type"] != "imsi" or i["value"] in self._seen_imsi:
                     continue
                 self._seen_imsi.add(i["value"])
-                await self._dispatch("new_imsi", "warning",
+                await self._emit("new_imsi", "warning",
                     f"Nouvelle IMSI captée : {i['value']}"
                     + (f" ({i.get('operator')})" if i.get("operator") else ""), i)
+
+    async def _emit(self, etype, severity, message, data, webhook=True):
+        """Persist an event to the journal and optionally push it to the webhook."""
+        try:
+            await db.station_events.insert_one({
+                "ts": time.time(), "iso": datetime.now(timezone.utc).isoformat(),
+                "type": etype, "severity": severity, "message": message,
+                "data": data, "session_id": self._cfg.get("session_id")})
+        except Exception:
+            pass
+        if webhook and self._cfg.get("webhook_url"):
+            return await self._dispatch(etype, severity, message, data)
+        return None
+
+    async def events(self, limit=200):
+        try:
+            docs = await db.station_events.find({}, {"_id": 0}).sort("ts", -1).to_list(limit)
+        except Exception:
+            docs = []
+        return {"events": docs, "count": len(docs)}
+
+    async def _watchdog_rtl433(self):
+        if not self._cfg.get("rtl433_watchdog"):
+            return
+        self._rtl_tick += 1
+        period = max(1, int(float(self._cfg.get("rtl433_period_s", 180)) / TICK_S))
+        if self._rtl_tick % period != 0:
+            return
+        import rf_detector
+        await self._stop_owned_sweep()      # free the key (sweep resumes next tick)
+        for f in (self._cfg.get("rtl433_bands") or []):
+            try:
+                res = await rf_detector.rtl433_scan(f, duration_s=6)
+            except Exception as e:
+                self._last_error = f"rtl433: {e}"
+                continue
+            for evd in res.get("events", []):
+                key = f"{evd.get('model')}/{evd.get('id')}/{round(float(f), 1)}"
+                if key in self._seen_sensors:
+                    continue
+                self._seen_sensors.add(key)
+                keep = {k: evd[k] for k in ("model", "id", "channel", "temperature_C",
+                        "humidity", "battery_ok", "button") if k in evd}
+                await self._emit("rf_sensor", "info",
+                    f"Capteur {evd.get('model') or 'inconnu'} @ {f} MHz"
+                    + (f" · id {evd.get('id')}" if evd.get("id") is not None else ""),
+                    {"freq_mhz": f, **keep}, webhook=False)
 
     async def _dispatch(self, etype, severity, message, data):
         url = self._cfg.get("webhook_url")
@@ -230,6 +283,7 @@ class StationManager:
             try:
                 await self._watchdog_sweep()
                 await self._poll_events()
+                await self._watchdog_rtl433()
             except Exception as e:
                 self._last_error = str(e)
             await asyncio.sleep(TICK_S)
