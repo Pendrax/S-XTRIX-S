@@ -20,8 +20,8 @@ SETTINGS_KEY = "threat_config"
 DEFAULT_CONFIG = {
     "weights": {
         "no_encryption": 30, "strong_signal": 22, "lac_anomaly": 22,
-        "forced_reselection": 20, "weak_neighbors": 15, "flapping": 15,
-        "cell_barred": 10, "low_confidence": 3,
+        "forced_reselection": 20, "paging_flood": 25, "weak_neighbors": 15,
+        "flapping": 15, "cell_barred": 10, "low_confidence": 3,
     },
     "levels": {"critique": 65, "eleve": 45, "moyen": 25, "faible": 1},
     "params": {
@@ -164,11 +164,16 @@ def _assess_cell(c: dict, op_lac, op_count, ev_by_cell, cfg) -> dict:
     add("forced_reselection", "Réselection forcée (CRO élevé)", "warning", w["forced_reselection"], forced,
         (f"Cell Reselect Offset = {cro} dB (seuil {p['cro_threshold']} dB)" if cro is not None else "CRO non observé"))
 
+    types = ev_by_cell.get(c["cell_key"], set())
+    paging_flood = "paging_flood" in types
+    add("paging_flood", "Paging anormalement élevé", "critical", w["paging_flood"], paging_flood,
+        ("Débit de Paging Request suspect sur cette cellule (possible IMSI-catcher / StingRay)"
+         if paging_flood else "débit de paging normal / non observé"))
+
     weak_nb = 0 < len(ba) < 2
     add("weak_neighbors", "Liste de voisinage anormalement courte", "warning", w["weak_neighbors"], weak_nb,
         (f"{len(ba)} ARFCN voisin(s) annoncé(s) (BA list)" if ba else "voisinage non observé"))
 
-    types = ev_by_cell.get(c["cell_key"], set())
     flap = ("lost" in types and "reappear" in types)
     add("flapping", "Apparition/disparition suspecte", "info", w["flapping"], flap,
         ("événements : " + ", ".join(sorted(types))) if types else "aucun événement")

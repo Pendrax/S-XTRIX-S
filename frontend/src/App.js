@@ -20,8 +20,9 @@ import Community from "@/pages/Community";
 import CipherHistory from "@/pages/CipherHistory";
 import Paging from "@/pages/Paging";
 import MultiRx from "@/pages/MultiRx";
+import Tetra from "@/pages/Tetra";
 
-const TITLES = { "/live": "Live Scan", "/spectrum": "Spectre / Fréquences", "/map": "Map & Cells", "/threats": "Détecteur Rogue BTS", "/correlations": "Corrélations / Menaces persistantes", "/timeline": "Rejeu temporel", "/community": "Base communautaire", "/cipher": "Historique du chiffrement", "/paging": "Détecteur de paging", "/multirx": "Multi-Récepteur", "/decode": "Décodage GSM", "/decoder": "Décodeur de fichiers (grgsm_decode)", "/capture": "Capture Wireshark", "/integrity": "Crypto & Intégrité", "/replay": "Session Replay" };
+const TITLES = { "/live": "Live Scan", "/spectrum": "Spectre / Fréquences", "/map": "Map & Cells", "/threats": "Détecteur Rogue BTS", "/correlations": "Corrélations / Menaces persistantes", "/timeline": "Rejeu temporel", "/community": "Base communautaire", "/cipher": "Historique du chiffrement", "/paging": "Détecteur de paging", "/multirx": "Multi-Récepteur", "/tetra": "Décodeur TETRA", "/decode": "Décodage GSM", "/decoder": "Décodeur de fichiers (grgsm_decode)", "/capture": "Capture Wireshark", "/integrity": "Crypto & Intégrité", "/replay": "Session Replay" };
 
 function Shell({ title, children }) {
   return (
@@ -53,6 +54,7 @@ function App() {
             <Route path="/cipher" element={<Shell title={TITLES["/cipher"]}><CipherHistory /></Shell>} />
             <Route path="/paging" element={<Shell title={TITLES["/paging"]}><Paging /></Shell>} />
             <Route path="/multirx" element={<Shell title={TITLES["/multirx"]}><MultiRx /></Shell>} />
+            <Route path="/tetra" element={<Shell title={TITLES["/tetra"]}><Tetra /></Shell>} />
             <Route path="/decode" element={<Shell title={TITLES["/decode"]}><Decoder /></Shell>} />
             <Route path="/decoder" element={<Shell title={TITLES["/decoder"]}><FileDecoder /></Shell>} />
             <Route path="/capture" element={<Shell title={TITLES["/capture"]}><Capture /></Shell>} />

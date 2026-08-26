@@ -743,6 +743,48 @@ async def multirx_stop():
     return await multirx.multirx.stop()
 
 
+# ---------------- TETRA downlink monitor (tetra-kit wrapper) ---------------------
+@api.get("/tetra/status")
+async def tetra_status():
+    from tetra import tetra
+    return tetra.status()
+
+
+@api.post("/tetra/start")
+async def tetra_start(body: dict = Body(default={})):
+    from tetra import tetra
+    try:
+        return await tetra.start(
+            freq_mhz=body.get("freq_mhz"),
+            device=str(body.get("device", "0")),
+            gain=body.get("gain"),
+            samp_rate=body.get("samp_rate"),
+        )
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@api.post("/tetra/stop")
+async def tetra_stop():
+    from tetra import tetra
+    return await tetra.stop()
+
+
+@api.get("/tetra/voices")
+async def tetra_voices():
+    from tetra import tetra
+    return tetra.voices()
+
+
+@api.get("/tetra/voice/{name}")
+async def tetra_voice(name: str):
+    from tetra import tetra
+    p = tetra.voice_path(name)
+    if not p:
+        raise HTTPException(404, "fichier introuvable")
+    return FileResponse(str(p), media_type="audio/wav", filename=p.name)
+
+
 # ---------------- Signed field report (PDF / CSV) --------------------------------
 @api.get("/sessions/{session_id}/report")
 async def session_report(session_id: str, format: str = "pdf"):

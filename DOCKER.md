@@ -64,6 +64,11 @@ docker compose up --build -d
 - 🔐 **Capture SDCCH (chiffrement A5 réel)** : carte *« Capture SDCCH »* → choisissez un ARFCN observé + une durée (10-60 s) → l'app enregistre le signal réel (`rtl_sdr`), le convertit en cfile et le décode (`grgsm_decode -m SDCCH8|BCCH_SDCCH4`). Les trames **Cipher Mode Command** révèlent l'**A5** réellement utilisé. Tant qu'aucune n'est capturée, le chiffrement reste « non observé » (jamais inventé). Ne bougez pas l'antenne pendant l'enregistrement ; la clé est réservée pendant la capture.
 - 🚨 **Alerte terrain A5/0** : dès qu'une trame annonce **A5/0 (aucun chiffrement)**, une alarme sonore + une alerte rouge se déclenchent immédiatement, et un **événement critique** est journalisé dans la session.
 - 📍 Pour voir les cellules sur la carte, une position est nécessaire : bouton **« Utiliser ma position GPS »** (bandeau de la carte des trames) ou ajout d'un point de mesure depuis *Map & Cells*.
+- 📻 **Décodeur TETRA (optionnel, tetra-kit)** : le module TETRA n'est **pas** embarqué dans l'image (pour ne pas l'alourdir). Compilez-le une seule fois dans le volume persistant :
+  ```bash
+  ./install-tetra.sh      # compile tetra-kit dans le conteneur backend (volume tetra-kit)
+  ```
+  Puis page *Décodeur TETRA* → fréquence (936.4 MHz par défaut) → **Démarrer**. Chaîne `phy (π/4-DQPSK) → decoder (UDP 42000) → JSON (UDP 42100) → recorder` : voix décodées (lecteurs audio in-app), messages **SDS**, **talkgroups (GSSI)**, **SSI** et détection de **chiffrement** en temps réel. Tant que tetra-kit n'est pas compilé, la page affiche « build local requis » et le bouton reste désactivé.
 
 Commandes utiles :
 ```bash

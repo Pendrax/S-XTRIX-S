@@ -29,6 +29,10 @@ services:
       # Généré automatiquement par ./docker-up.sh dans le fichier .env.
       # Interpolation simple (sans `:-`) pour rester compatible docker-compose v1.
       XTRIX_SECRET_KEY: "${XTRIX_SECRET_KEY}"
+      # Décodeur TETRA (tetra-kit) — binaires compilés dans le volume tetra-kit
+      # via ./install-tetra.sh (optionnel ; le module reste inactif s'il est absent).
+      TETRA_KIT_DIR: "/opt/tetra-kit"
+      TETRA_DEFAULT_FREQ: "936.4"
     ports:
       - "8001:8001"
     # Accès à la clé RTL-SDR branchée en USB sur l'hôte
@@ -41,6 +45,8 @@ services:
       # Déposez ici vos captures à décoder (cfile / bursts / I/Q brut rtl_sdr).
       # Le module « Décodeur de fichiers » (grgsm_decode) les liste automatiquement.
       - ./captures:/app/captures
+      # Décodeur TETRA compilé par ./install-tetra.sh — persiste entre les rebuilds.
+      - tetra-kit:/opt/tetra-kit
 
   frontend:
     build:
@@ -55,3 +61,4 @@ services:
 
 volumes:
   mongo-data:
+  tetra-kit:

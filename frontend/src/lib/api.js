@@ -117,6 +117,11 @@ export const api = {
   multirxStatus: () => client.get("/multirx/status").then((r) => r.data),
   multirxStart: (payload) => client.post("/multirx/start", payload).then((r) => r.data),
   multirxStop: () => client.post("/multirx/stop").then((r) => r.data),
+  tetraStatus: () => client.get("/tetra/status").then((r) => r.data),
+  tetraStart: (payload) => client.post("/tetra/start", payload).then((r) => r.data),
+  tetraStop: () => client.post("/tetra/stop").then((r) => r.data),
+  tetraVoices: () => client.get("/tetra/voices").then((r) => r.data),
+  tetraVoiceUrl: (name) => `${API}/tetra/voice/${encodeURIComponent(name)}`,
 
   captureFrames: (since = 0) => client.get("/capture/frames", { params: { since } }).then((r) => r.data),
   clearCaptureFrames: () => client.post("/capture/frames/clear").then((r) => r.data),
