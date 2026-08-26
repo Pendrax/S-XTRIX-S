@@ -1,6 +1,6 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { MapContainer, TileLayer, CircleMarker, Popup, useMap } from "react-leaflet";
+import { MapContainer, TileLayer, CircleMarker, Polyline, Popup, useMap } from "react-leaflet";
 import { api } from "@/lib/api";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -26,12 +26,15 @@ function AutoSize() {
   return null;
 }
 
-function GTMap({ markers }) {
+function GTMap({ markers, pings, trail, now }) {
   const center = markers[0] ? [markers[0].lat, markers[0].lon] : [48.8566, 2.3522];
   return (
     <MapContainer center={center} zoom={12} minZoom={3} maxZoom={19} className="h-full w-full">
       <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" attribution="&copy; OpenStreetMap" className="dark-tiles" maxZoom={19} keepBuffer={4} />
       <AutoSize />
+      {trail.length >= 2 && (
+        <Polyline positions={trail.map((t) => [t.lat, t.lon])} pathOptions={{ color: "#EF4444", weight: 2, opacity: 0.45, dashArray: "4 6" }} />
+      )}
       {markers.map((m) => (
         <CircleMarker key={m.key} center={[m.lat, m.lon]} radius={m.active ? 12 : 7}
           pathOptions={{ color: m.active ? "#EF4444" : "#06B6D4", fillColor: m.active ? "#EF4444" : "#06B6D4", fillOpacity: m.active ? 0.6 : 0.4, weight: m.active ? 3 : 1.5 }}>
@@ -41,6 +44,14 @@ function GTMap({ markers }) {
           </div></Popup>
         </CircleMarker>
       ))}
+      {pings.map((p) => {
+        const age = (now - p.ts) / 1000;
+        const k = Math.min(age / 6, 1);
+        return (
+          <CircleMarker key={p.id} center={[p.lat, p.lon]} radius={8 + 34 * k} interactive={false}
+            pathOptions={{ color: "#EF4444", fill: false, weight: 2, opacity: 0.85 * (1 - k) }} />
+        );
+      })}
     </MapContainer>
   );
 }
@@ -90,6 +101,37 @@ export default function GopherTrunk() {
     count: calls.filter((c) => callTg(c) === k).length,
     active: activeCalls.some((c) => callTg(c) === k),
   }));
+
+  // real-time call trail animation: pulse each new call at its talkgroup + fading trail
+  const seenRef = useRef(new Set());
+  const firstRef = useRef(true);
+  const [pings, setPings] = useState([]);
+  const [trail, setTrail] = useState([]);
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    const t = setInterval(() => {
+      const n = Date.now();
+      setNow(n);
+      setPings((p) => p.filter((x) => n - x.ts < 6500));
+      setTrail((tr) => tr.filter((x) => n - x.ts < 40000));
+    }, 500);
+    return () => clearInterval(t);
+  }, []);
+  useEffect(() => {
+    const additions = [];
+    calls.forEach((c) => {
+      const id = String(c.id ?? `${callTg(c)}-${c.start_time ?? c.freq_mhz ?? ""}`);
+      if (seenRef.current.has(id)) return;
+      seenRef.current.add(id);
+      const loc = locations[callTg(c)];
+      if (loc) additions.push({ id, key: callTg(c), lat: loc.lat, lon: loc.lon, ts: Date.now() });
+    });
+    if (firstRef.current) { firstRef.current = false; return; }
+    if (additions.length) {
+      setPings((p) => [...p, ...additions].slice(-40));
+      setTrail((tr) => [...tr, ...additions.map((f) => ({ lat: f.lat, lon: f.lon, ts: f.ts }))].slice(-14));
+    }
+  }, [calls, locations]);
 
   const LocationManager = (
     <div className="border-t border-border pt-2 space-y-2" data-testid="gt-loc-manager">
@@ -163,7 +205,7 @@ export default function GopherTrunk() {
           <div className="flex-1 min-w-0 border-r border-border flex flex-col">
             {markers.length > 0 && (
               <div className="h-64 shrink-0 border-b border-border relative" data-testid="gt-map">
-                <GTMap markers={markers} />
+                <GTMap markers={markers} pings={pings} trail={trail} now={now} />
               </div>
             )}
             <ScrollArea className="flex-1">

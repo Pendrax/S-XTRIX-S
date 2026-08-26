@@ -1,0 +1,19 @@
+{
+  "summary": "v2.9.0 enhancements (3 items) verified end-to-end. Backend pytest 9/9 passed: GET /api/tmsi/map/live returns {items,count,listening} with listening=false in cloud (EXPECTED); after observe of dead0001/dead0002 the live feed lists them (type=tmsi, source=manual); POST /api/tmsi/map/target returns {target,watching:true,target_alert_count:0}; empty tmsi -> 400; DELETE clears (target=null, watching=false); after set-target + observe + ~4.5s wait, status.target_alert_count>=1 with target_alerts[0].tmsi=='abcd1234' — the background asyncio watcher fires as spec'd; candidate_contexts and target_context keys always present in status; regression: 3-round set-intersection converges to ['cc33']; EAP encode/decode round-trip returns IMSI 208150123456789; /api/version==2.9.0. Frontend: /tmsi shows tmsi-mapper + tmsi-live-feed; starting a round exposes tmsi-observe, injecting 'abcd1234' populates a tmsi-feed-abcd1234 row with '+ tour' (tmsi-feed-add-abcd1234) and 'cible' (tmsi-feed-target-abcd1234) buttons; clicking cible surfaces tmsi-target-box ('Cible surveillée abcd1234'); observing again during a new round → tmsi-target-alerts shows '1 re-pagination(s) détectée(s)' within 6s (backend target_alert_count=1 confirmed); tmsi-target-clear (X) removes the target box. /gophertrunk correctly shows gt-unavailable EmptyState (offline daemon EXPECTED in cloud); gt-config-btn opens gt-loc-manager, saving TG 777 adds gt-loc-del-777 chip and clicking it removes it. No crashes, no 500s, no pageerrors.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {"ui_bugs": [], "integration_issues": [], "design_issues": []},
+  "test_report_links": ["/app/backend/tests/test_v290_enh.py", "/app/test_reports/pytest/v290_enh.xml"],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "tmsi_mapper._watch is a fire-and-forget asyncio task created on first set_target; if the FastAPI event loop rotates (rare) the watcher may silently die. Currently _ensure_watcher only re-creates when task is done — that is fine, but adding a periodic self-heal in status() (call _ensure_watcher if target is set but task is missing/done) would be more robust.",
+    "live_feed() calls imsi_catcher.summary() on every request; for high-frequency polling consider a short in-memory TTL cache (100–200ms) to reduce load."
+  ],
+  "updated_files": ["/app/backend/tests/test_v290_enh.py"],
+  "success_rate": {"backend": "100%", "frontend": "100%"},
+  "test_credentials": "N/A (no auth)",
+  "seed_data_creation": "Ephemeral TMSI values dead0001/dead0002/abcd1234/aa11/bb22/cc33/dd44/ee55 injected via /observe (in-memory only, reset before/after). Ephemeral GT talkgroup 777 briefly created and deleted.",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "v2.9.0 enhancements green. Target watcher is a background asyncio.create_task with 3s polling → always sleep >=4s after observe before asserting target_alert_count. Live feed 'listening' is False and GopherTrunk /gt-map is absent in cloud — treat as EXPECTED PASS. Set-intersection needs candidate to appear in EVERY round (>=2 rounds) — used ['aa11','bb22','cc33'],['bb22','cc33','dd44'],['cc33','ee55'] -> candidate 'cc33'.",
+  "rca of the issue": "N/A — no bugs found."
+}

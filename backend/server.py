@@ -1140,6 +1140,30 @@ async def tmsi_map_status():
     return tmsi_mapper.status()
 
 
+@api.get("/tmsi/map/live")
+async def tmsi_map_live(limit: int = 120):
+    from tmsi_mapper import tmsi_mapper
+    return tmsi_mapper.live_feed(limit=limit)
+
+
+@api.post("/tmsi/map/target")
+async def tmsi_map_set_target(body: dict = Body(default={})):
+    from tmsi_mapper import tmsi_mapper
+    t = body.get("tmsi") if body.get("tmsi") is not None else body.get("value")
+    if not t:
+        raise HTTPException(400, "tmsi requis")
+    try:
+        return tmsi_mapper.set_target(t)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@api.delete("/tmsi/map/target")
+async def tmsi_map_clear_target():
+    from tmsi_mapper import tmsi_mapper
+    return tmsi_mapper.clear_target()
+
+
 @api.post("/tmsi/map/round/start")
 async def tmsi_map_start(body: dict = Body(default={})):
     from tmsi_mapper import tmsi_mapper
