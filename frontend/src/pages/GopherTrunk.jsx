@@ -223,7 +223,7 @@ export default function GopherTrunk() {
                     <div className="text-[10px] uppercase tracking-wider text-muted-foreground mb-1.5 flex items-center gap-1"><Stack size={12} /> Systèmes trunked</div>
                     <div className="space-y-1">
                       {systems.map((s, i) => (
-                        <div key={i} className="border border-border rounded-sm px-2 py-1.5 bg-surface flex items-center gap-2 text-[11px] mono">
+                        <div key={s.name || s.id || `sys-${i}`} className="border border-border rounded-sm px-2 py-1.5 bg-surface flex items-center gap-2 text-[11px] mono">
                           <span className="text-foreground font-semibold">{s.name || s.id || `Système ${i + 1}`}</span>
                           {s.protocol && <span className="text-primary">{s.protocol}</span>}
                           {(s.control_channel || s.cc) && <span className="text-muted-foreground">CC {s.control_channel || s.cc}</span>}
@@ -239,7 +239,7 @@ export default function GopherTrunk() {
                     <div className="text-[10px] uppercase tracking-wider text-muted-foreground mb-1.5 flex items-center gap-1"><UsersThree size={12} /> Talkgroups</div>
                     <div className="flex flex-wrap gap-1.5">
                       {talkgroups.slice(0, 60).map((tg, i) => (
-                        <span key={i} className="mono text-[10px] px-1.5 py-0.5 rounded-sm border border-border bg-surface text-foreground">{tg.alias || tg.name || tg.id || String(tg)}</span>
+                        <span key={`${tg.id ?? tg.alias ?? tg.name ?? tg}-${i}`} className="mono text-[10px] px-1.5 py-0.5 rounded-sm border border-border bg-surface text-foreground">{tg.alias || tg.name || tg.id || String(tg)}</span>
                       ))}
                     </div>
                   </div>

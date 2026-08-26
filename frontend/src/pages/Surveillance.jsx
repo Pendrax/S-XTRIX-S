@@ -137,7 +137,7 @@ export default function Surveillance() {
               ) : dets.map((d, i) => {
                 const t = TYPES[d.type] || { label: d.type, color: "#64748B" };
                 return (
-                  <div key={i} data-testid={`surv-det-${i}`} className="border border-border rounded-sm p-2 bg-surface flex items-center gap-3">
+                  <div key={`${d.device_id}-${d.ts}-${i}`} data-testid={`surv-det-${i}`} className="border border-border rounded-sm p-2 bg-surface flex items-center gap-3">
                     <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ background: t.color }} />
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-2 text-[11px] mono">

@@ -173,7 +173,6 @@ class TetraManager:
                        "started_at": time.time(), "error": None}
         await asyncio.sleep(2.5)
         if self._procs.get("phy") and self._procs["phy"].returncode is not None:
-            err = self._state.copy()
             await self.stop()
             raise ValueError("La couche phy s'est arrêtée immédiatement — vérifiez la clé / TETRA_PHY_CMD")
         return self.status()

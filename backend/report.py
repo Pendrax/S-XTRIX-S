@@ -111,13 +111,13 @@ def build_csv(data: dict, actor: dict):
     buf = io.StringIO()
     gen = _now_utc().isoformat()
     for line in [
-        f"# S XTRIX S PASSIF — Rapport de surveillance passive",
+        "# S XTRIX S PASSIF — Rapport de surveillance passive",
         f"# Session: {s.get('name')} ({s.get('id')})",
         f"# Bandes: {', '.join(s.get('bands') or [])} | Créée: {s.get('created_at')}",
         f"# Généré: {gen} | Par: {actor.get('email') or 'inconnu'} ({actor.get('role') or '-'})",
         f"# SHA-256: {sha}",
         f"# HMAC-SHA256: {sig}",
-        f"# Confidentiel — usage autorisé uniquement",
+        "# Confidentiel — usage autorisé uniquement",
     ]:
         buf.write(line + "\n")
     w = csv.writer(buf)

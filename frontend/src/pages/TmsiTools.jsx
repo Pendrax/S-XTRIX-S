@@ -97,7 +97,7 @@ function MapperCard() {
             <div className="mt-1.5 space-y-0.5" data-testid="tmsi-target-alerts">
               <div className="text-[10px] uppercase tracking-wider text-signal-alert">{st.target_alert_count} re-pagination(s) détectée(s)</div>
               {st.target_alerts.slice(0, 4).map((a, i) => (
-                <div key={i} className="mono text-[10px] text-foreground">↺ {new Date(a.ts * 1000).toLocaleTimeString()}{a.operator ? ` · ${a.operator}` : ""}{a.lac != null ? ` · LAC ${a.lac}/CI ${a.cid}` : ""}</div>
+                <div key={`${a.ts}-${i}`} className="mono text-[10px] text-foreground">↺ {new Date(a.ts * 1000).toLocaleTimeString()}{a.operator ? ` · ${a.operator}` : ""}{a.lac != null ? ` · LAC ${a.lac}/CI ${a.cid}` : ""}</div>
               ))}
             </div>
           )}
