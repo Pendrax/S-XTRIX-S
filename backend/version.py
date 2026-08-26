@@ -4,11 +4,13 @@ Bump APP_VERSION whenever a user-visible feature lands, and keep
 frontend/src/lib/version.js in sync: the UI compares both and warns when a
 Docker image was not rebuilt (the React bundle is baked at image build time).
 """
-APP_VERSION = "2.1.1"
+APP_VERSION = "2.2.0"
 BUILD_DATE = "2026-06-26"
 
 FEATURES = [
     "rapport de terrain signé PDF/CSV (chaîne de custody SHA-256 + HMAC)",
+    "multi-récepteur : plusieurs ARFCN en parallèle (multi-clés + large bande channelisée)",
+    "détecteur de paging (débit de Paging Request par cellule, signature IMSI-catcher)",
     "diagnostic radio (rtl_test / lsusb / gr-gsm)",
     "ingestion temps réel des trames GSMTAP en cellules",
     "compteur trames/s",

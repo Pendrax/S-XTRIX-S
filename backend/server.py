@@ -700,6 +700,49 @@ async def cipher_timeline_clear(session_id: str = None):
     return await cipher_history.clear(session_id)
 
 
+# ---------------- Paging detector (SDR-Detector style) --------------------------
+@api.get("/paging")
+async def paging_summary():
+    import paging as paging_mod
+    return paging_mod.paging.summary()
+
+
+@api.post("/paging/threshold")
+async def paging_threshold(body: dict = Body(...)):
+    import paging as paging_mod
+    paging_mod.paging.set_threshold(body.get("value", 120))
+    return paging_mod.paging.summary()
+
+
+@api.delete("/paging")
+async def paging_clear():
+    import paging as paging_mod
+    paging_mod.paging.clear()
+    return {"cleared": True}
+
+
+# ---------------- Multi-receiver (multi-dongle + wideband channeliser) -----------
+@api.get("/multirx/status")
+async def multirx_status():
+    import multirx
+    return multirx.multirx.status()
+
+
+@api.post("/multirx/start")
+async def multirx_start(body: dict = Body(default={})):
+    import multirx
+    try:
+        return await multirx.multirx.start(body)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@api.post("/multirx/stop")
+async def multirx_stop():
+    import multirx
+    return await multirx.multirx.stop()
+
+
 # ---------------- Signed field report (PDF / CSV) --------------------------------
 @api.get("/sessions/{session_id}/report")
 async def session_report(session_id: str, format: str = "pdf"):

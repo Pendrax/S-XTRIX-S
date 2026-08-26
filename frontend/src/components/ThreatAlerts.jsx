@@ -42,7 +42,12 @@ export function ThreatAlerts() {
     const fresh = list.filter((a) => !a5Seen.current.has(a.id));
     fresh.forEach((a) => {
       a5Seen.current.add(a.id);
-      if (a.downgrade) {
+      if (a.kind === "paging") {
+        toast.warning(`⚠️ PAGING ANORMAL — ARFCN ${a.arfcn} : ${a.rate_per_min}/min`, {
+          description: `${a.plmn || "PLMN ?"}${a.cid != null ? ` · CID ${a.cid}` : ""} — débit de paging suspect (possible IMSI-catcher / StingRay)`,
+          duration: 12000,
+        });
+      } else if (a.downgrade) {
         toast.error(`🚨 BASCULE EN CLAIR — ${a.prev} → A5/0 sur ARFCN ${a.arfcn}`, {
           description: `${a.plmn || "PLMN ?"}${a.cid != null ? ` · CID ${a.cid}` : ""} · ${a.freq_mhz || "?"} MHz — une cellule chiffrée est repassée en clair (signature IMSI-catcher)`,
           duration: 16000,

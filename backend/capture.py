@@ -49,6 +49,7 @@ class CaptureListener:
         self._si = {}
         self._alerts = deque(maxlen=25)
         self._cipher_frames = 0
+        self._paging_alerted = {}
         self._tasks = set()
 
     def _spawn(self, coro):
@@ -122,6 +123,43 @@ class CaptureListener:
                 self._spawn(self._store_cipher(e, prev))
                 if l3["ciphering"] == "A5/0":
                     self._raise_a5_alert(e, prev)
+
+    def _detect_paging(self, d: dict, l3: dict, lai: dict):
+        """Count real Paging Request messages per cell and flag paging floods."""
+        import paging as paging_mod
+        if not paging_mod.paging.is_paging(l3.get("message_type_code"), l3.get("message_type")):
+            return
+        arfcn = d.get("arfcn")
+        cid = l3.get("cell_identity")
+        ck = (f"{lai['mcc']}-{lai['mnc']}-{lai['lac']}-{cid}"
+              if lai and cid is not None else None)
+        res = paging_mod.paging.record(arfcn, cell_key=ck, plmn=lai.get("plmn"), cid=cid)
+        if res and res.get("flagged"):
+            now = time.time()
+            if now - self._paging_alerted.get(arfcn, 0.0) >= 60.0:
+                self._paging_alerted[arfcn] = now
+                self._raise_paging_alert(arfcn, res, lai, cid, ck)
+
+    def _raise_paging_alert(self, arfcn, res, lai, cid, ck):
+        alert = {"id": f"pg-{arfcn}-{int(time.time())}", "kind": "paging", "arfcn": arfcn,
+                 "plmn": lai.get("plmn"), "cid": cid, "rate_per_min": res["rate_per_min"],
+                 "ts": time.time()}
+        self._alerts.append(alert)
+        sid = self._ingest_session
+        if sid:
+            self._spawn(self._emit_paging_event(sid, arfcn, res, lai, cid, ck))
+
+    async def _emit_paging_event(self, sid, arfcn, res, lai, cid, ck):
+        try:
+            from scan_engine import _emit_event
+            msg = (f"Paging anormalement élevé sur ARFCN {arfcn} : {res['rate_per_min']}/min"
+                   + (f" — {lai.get('plmn')} CID {cid}" if lai.get("plmn") else "")
+                   + " (possible IMSI-catcher / StingRay)")
+            await _emit_event(sid, "paging_flood", ck or "", "warning", msg,
+                             {"arfcn": arfcn, "rate_per_min": res["rate_per_min"],
+                              "source": "Paging Request (CCCH/PCH)"})
+        except Exception as ex:
+            self._last_error = str(ex)
 
     async def _store_cipher(self, e: dict, prev):
         """Log a cipher change for the per-cell timeline (downgrade tracking)."""
@@ -237,6 +275,7 @@ class CaptureListener:
         lai = l3.get("lai") or {}
         fn = d.get("frame_number")
         self._update_si(d, l3)
+        self._detect_paging(d, l3, lai)
         ncd = l3.get("neighbour_cell_description") or {}
         self._frames.append({
             "seq": self._seq,
@@ -338,6 +377,9 @@ class CaptureListener:
         self._ingested = 0
         self._cells.clear()
         self._last_ing.clear()
+        self._paging_alerted.clear()
+        import paging as paging_mod
+        paging_mod.paging.clear()
         self._last_error = None
 
 

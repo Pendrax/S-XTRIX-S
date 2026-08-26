@@ -1,12 +1,14 @@
 import React from "react";
 import { NavLink } from "react-router-dom";
-import { Waveform, MapTrifold, ClockCounterClockwise, Broadcast, Binary, ShareNetwork, WaveTriangle, Fingerprint, WarningOctagon, Path, FilmSlate, Globe, FileAudio, LockKeyOpen } from "@phosphor-icons/react";
+import { Waveform, MapTrifold, ClockCounterClockwise, Broadcast, Binary, ShareNetwork, WaveTriangle, Fingerprint, WarningOctagon, Path, FilmSlate, Globe, FileAudio, LockKeyOpen, Stack, Bell } from "@phosphor-icons/react";
 
 const NAV = [
   { to: "/live", label: "Live Scan", icon: Waveform, testid: "nav-live" },
   { to: "/spectrum", label: "Spectre / Fréquences", icon: WaveTriangle, testid: "nav-spectrum" },
   { to: "/map", label: "Map & Cells", icon: MapTrifold, testid: "nav-map" },
   { to: "/threats", label: "Détecteur Rogue BTS", icon: WarningOctagon, testid: "nav-threats" },
+  { to: "/paging", label: "Détecteur de paging", icon: Bell, testid: "nav-paging" },
+  { to: "/multirx", label: "Multi-Récepteur", icon: Stack, testid: "nav-multirx" },
   { to: "/correlations", label: "Corrélations / Menaces persistantes", icon: Path, testid: "nav-correlations" },
   { to: "/timeline", label: "Rejeu temporel", icon: FilmSlate, testid: "nav-timeline" },
   { to: "/community", label: "Base communautaire", icon: Globe, testid: "nav-community" },

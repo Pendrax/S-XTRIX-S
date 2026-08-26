@@ -111,6 +111,12 @@ export const api = {
   captureStatus: () => client.get("/decode/capture/status").then((r) => r.data),
   cipherTimeline: (sessionId) => client.get("/cipher/timeline", { params: sessionId ? { session_id: sessionId } : {} }).then((r) => r.data),
   cipherClear: (sessionId) => client.delete("/cipher/timeline", { params: sessionId ? { session_id: sessionId } : {} }).then((r) => r.data),
+  paging: () => client.get("/paging").then((r) => r.data),
+  pagingThreshold: (value) => client.post("/paging/threshold", { value }).then((r) => r.data),
+  pagingClear: () => client.delete("/paging").then((r) => r.data),
+  multirxStatus: () => client.get("/multirx/status").then((r) => r.data),
+  multirxStart: (payload) => client.post("/multirx/start", payload).then((r) => r.data),
+  multirxStop: () => client.post("/multirx/stop").then((r) => r.data),
 
   captureFrames: (since = 0) => client.get("/capture/frames", { params: { since } }).then((r) => r.data),
   clearCaptureFrames: () => client.post("/capture/frames/clear").then((r) => r.data),
