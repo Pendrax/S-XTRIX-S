@@ -1,76 +1,206 @@
 {
-  "theme": "dark",
-  "archetype": "TACTICAL MINIMALISM (Performance Pro adapted for SIGINT/Telemetry)",
+  "project_context": "S XTRIX S PASSIF - SIGINT/Telemetry Analyst Dashboard",
+  "theme": "Tactical Minimalism (Dark)",
   "typography": {
-    "headings": "IBM Plex Sans",
-    "body": "IBM Plex Sans",
-    "mono": "JetBrains Mono",
-    "strategy": "IBM Plex Sans for clean UI hierarchy. JetBrains Mono specifically for all telemetry data, frequencies, MAC addresses, and tabular numbers to ensure vertical alignment. Headings strictly avoid Inter. Weights used: 400, 500, 600."
+    "fonts": {
+      "sans": "IBM Plex Sans, sans-serif",
+      "mono": "JetBrains Mono, monospace"
+    },
+    "hierarchy": {
+      "h1": "text-2xl font-medium tracking-tight text-white font-sans",
+      "h2": "text-lg font-medium tracking-tight text-gray-200 font-sans",
+      "h3": "text-sm font-semibold tracking-wider text-gray-400 uppercase font-sans",
+      "body": "text-sm text-gray-300 font-sans leading-relaxed",
+      "telemetry": "text-xs text-gray-400 font-mono tracking-tight leading-none",
+      "badge": "text-[10px] uppercase tracking-widest font-mono font-medium"
+    }
   },
   "colors": {
-    "background": "#09090B",
-    "surface": "#121214",
-    "surface_elevated": "#1C1C1F",
-    "border": "rgba(255,255,255,0.08)",
-    "text_primary": "#FFFFFF",
-    "text_secondary": "#A1A1AA",
-    "accent_primary": "#007AFF",
-    "signals": {
+    "background": {
+      "app": "#09090B",
+      "surface": "#121214",
+      "surface_elevated": "#1C1C1F",
+      "surface_hover": "rgba(255, 255, 255, 0.05)",
+      "surface_active": "rgba(255, 255, 255, 0.08)"
+    },
+    "border": {
+      "default": "rgba(255, 255, 255, 0.08)",
+      "focus": "rgba(255, 255, 255, 0.2)"
+    },
+    "signal": {
       "trusted": "#10B981",
       "unknown": "#F59E0B",
       "alert": "#EF4444",
-      "active": "#06B6D4"
+      "active": "#06B6D4",
+      "accent": "#007AFF"
     },
-    "strategy": "Deep Obsidian background with subtle surface lightness steps. No shadows used; elevation is created via background lightness and 1px borders. Color is strictly functional, representing signal states."
+    "text": {
+      "primary": "#FFFFFF",
+      "secondary": "#A1A1AA",
+      "muted": "#71717A"
+    }
   },
-  "visual_enhancers": {
-    "borders": "1px solid border on all panels for a technical grid look.",
-    "radius": "rounded-sm (2px to 4px max). Brutalist, tactical feel.",
-    "effects": "No soft shadows. 'Inner Glow' highlights using box-shadow for active states. 'Tracing Beam' inspired borders for critical live-scan alerts.",
-    "glassmorphism": "Used only for floating map controls or sticky table headers (bg-black/60 with backdrop-blur-md and bottom border)."
+  "layout_architecture": {
+    "shell": "100vh w-full overflow-hidden flex flex-col bg-[#09090B] text-gray-300",
+    "topbar": "h-14 flex items-center justify-between px-4 border-b border-white/5 shrink-0 bg-[#09090B] z-20",
+    "main_content_area": "flex flex-1 overflow-hidden",
+    "sidebar": "h-full shrink-0 border-r border-white/5 bg-[#09090B] transition-all duration-300 ease-in-out flex flex-col z-10",
+    "page_container": "flex-1 flex flex-col overflow-hidden relative",
+    "scroll_panel": "flex-1 overflow-y-auto overflow-x-hidden p-6 custom-scrollbar"
   },
-  "layouts": {
-    "strategy": "High Density Grid (Bento Grid Protocol - Mode B). 100% viewport utilization for analyst dashboard.",
-    "app_shell": "Sidebar navigation (collapsed to icons for space) + top action bar + main content area. App spans 100vh without scrolling on body (panels scroll internally).",
-    "views": {
-      "live_scan": "Split view: Top section for control panel (Start/Stop, Hardware config), Bottom section split between Live Signal Console (Terminal-like) and Compact Timeline of events.",
-      "map_cells": "Full-height Leaflet Map taking 100% space. Floating search/filter controls. A Slide-over Side Panel (w-96) on the right for Cell Detail View.",
-      "session_replay": "Table-first design. Dense data table for past sessions, PCAP/GSMTAP export controls at the top, timeline slider for replay."
+  "motion_guidelines": {
+    "philosophy": "Zero bounciness. Tactical, instantaneous, precise.",
+    "durations": {
+      "fast": "100ms",
+      "default": "150ms"
     },
-    "spacing": "Tight padding inside data components (p-2 to p-4). Generous margin only between major distinct panels. 1px borders collapsing like a spreadsheet."
+    "easing": "ease-out",
+    "page_transition": {
+      "initial": { "opacity": 0, "y": 4 },
+      "animate": { "opacity": 1, "y": 0 },
+      "exit": { "opacity": 0, "y": -4 },
+      "transition": { "duration": 0.15, "ease": "easeOut" }
+    },
+    "hover_states": "transition-colors duration-150 ease-in-out"
   },
   "components": {
-    "navigation": "Left sidebar (w-16) with Phosphor Icons. Active state gets a 2px left border accent.",
-    "side_panel": "Fixed to right side. Used for Cell Details. Contains tabs for Metadata, Power Graph, PCAP Actions.",
-    "timeline": "Compact vertical timeline. Bullet points color-coded by event type (New Cell, Power Shift, Lost).",
-    "data_table": "Dense (py-1 px-2 cells). Sticky headers. Monospace font for data columns.",
-    "map": "Leaflet + OpenStreetMap in Dark Mode (using CartoDB Dark Matter tiles or CSS invert/filter trick on OSM).",
-    "buttons": "Tactical buttons. Flat background, sharp edges, distinct hover states (e.g., hover:bg-white/10). Primary actions (Start Scan) use solid accent color."
+    "AppSidebar": {
+      "description": "Collapsible sidebar with grouped navigation to replace the w-16 icon rail.",
+      "widths": {
+        "expanded": "w-64",
+        "collapsed": "w-16"
+      },
+      "anatomy": {
+        "container": "flex flex-col h-full bg-[#09090B] border-r border-white/5",
+        "header": "h-14 flex items-center justify-between px-4 border-b border-white/5",
+        "scroll_area": "flex-1 overflow-y-auto py-4 space-y-6 custom-scrollbar",
+        "group_container": "flex flex-col space-y-1",
+        "group_label": "px-4 text-[10px] font-mono tracking-widest text-muted-foreground uppercase mb-2 h-4 flex items-center (hidden when collapsed)",
+        "nav_item": "flex items-center h-9 px-4 mx-2 rounded-sm cursor-pointer text-sm font-medium transition-colors duration-150 relative",
+        "nav_item_active": "bg-white/10 text-white font-semibold before:absolute before:left-0 before:top-1 before:bottom-1 before:w-[2px] before:bg-[#007AFF] before:rounded-r-sm",
+        "nav_item_inactive": "text-gray-400 hover:bg-white/5 hover:text-gray-200",
+        "nav_icon": "w-4 h-4 shrink-0 mr-3 (mr-0 when collapsed, centered)",
+        "nav_label": "truncate (hidden when collapsed)"
+      },
+      "groups": [
+        {
+          "label": "Capture & Temps Réel",
+          "items": ["Live Scan", "Station 24/7", "Multi-Récepteur", "Capture Wireshark"]
+        },
+        {
+          "label": "Analyse & Menaces",
+          "items": ["Détecteur Rogue BTS", "IMSI Catcher", "Détecteur de paging", "Corrélations", "Historique chiffrement"]
+        },
+        {
+          "label": "Carte & Rejeu",
+          "items": ["Map & Cells", "Spectre/Fréquences", "Rejeu temporel", "Base communautaire"]
+        },
+        {
+          "label": "Décodage & RF",
+          "items": ["Détecteur RF", "Décodage GSM", "Décodeur TETRA", "Décodeur de fichiers"]
+        },
+        {
+          "label": "Outils",
+          "items": ["Crypto & Intégrité", "Session Replay", "Assistant IA"]
+        }
+      ]
+    },
+    "TopBar": {
+      "description": "Global session and system status bar sitting above the page content.",
+      "anatomy": {
+        "container": "h-14 w-full flex items-center justify-between px-4 border-b border-white/5 bg-[#09090B]",
+        "left": "flex items-center space-x-4",
+        "brand": "font-mono font-bold tracking-wider text-white text-sm flex items-center gap-2",
+        "center": "flex items-center space-x-2 bg-[#121214] px-3 py-1.5 rounded-sm border border-white/5",
+        "session_selector": "text-sm font-mono bg-transparent border-none focus:ring-0 text-gray-200 cursor-pointer outline-none",
+        "right": "flex items-center space-x-3",
+        "hardware_badges": "flex items-center space-x-2",
+        "badge": "flex items-center px-2 py-1 rounded-sm text-[10px] font-mono tracking-wide uppercase border",
+        "badge_active": "border-[#06B6D4]/30 bg-[#06B6D4]/10 text-[#06B6D4]",
+        "badge_inactive": "border-white/10 text-gray-500",
+        "global_actions": "flex items-center space-x-2 ml-4 border-l border-white/10 pl-4"
+      }
+    },
+    "PageHeader": {
+      "description": "Consistent header for all 18 pages to unify the experience.",
+      "anatomy": {
+        "container": "shrink-0 flex items-center justify-between px-6 py-5 border-b border-white/5 bg-[#09090B]/80 backdrop-blur-md z-10 sticky top-0",
+        "left_section": "flex flex-col gap-1",
+        "title_row": "flex items-center gap-2.5",
+        "icon_wrapper": "w-6 h-6 flex items-center justify-center rounded-sm bg-white/5 text-gray-400 border border-white/5",
+        "title": "text-xl font-medium tracking-tight text-white",
+        "subtitle": "text-xs font-mono text-gray-500 tracking-tight",
+        "right_section": "flex items-center gap-4",
+        "stats_strip": "hidden md:flex items-center gap-4 px-4 py-1.5 rounded-sm bg-[#121214] border border-white/5",
+        "stat_item": "flex items-baseline gap-1.5",
+        "stat_label": "text-[10px] uppercase font-mono text-gray-500",
+        "stat_value": "text-xs font-mono text-gray-200",
+        "actions_strip": "flex items-center gap-2"
+      }
+    },
+    "HardwareEmptyState": {
+      "description": "Professional 400/unavailability states for gated features (missing RTL-SDR, etc).",
+      "anatomy": {
+        "container": "flex flex-col items-center justify-center h-full w-full max-w-md mx-auto text-center p-6",
+        "icon_wrapper": "w-16 h-16 rounded-full bg-[#121214] border border-white/5 flex items-center justify-center mb-6",
+        "icon": "w-8 h-8 text-gray-500",
+        "error_code": "text-[10px] font-mono tracking-widest text-[#EF4444] bg-[#EF4444]/10 px-2 py-0.5 rounded-sm mb-3",
+        "title": "text-lg font-medium text-gray-200 mb-2",
+        "description": "text-sm text-gray-400 leading-relaxed mb-6",
+        "action_button": "h-9 px-4 inline-flex items-center justify-center rounded-sm text-sm font-medium transition-colors bg-white/5 hover:bg-white/10 text-white border border-white/10"
+      }
+    },
+    "AssistantIA": {
+      "description": "Chat-style analyst assistant tailored for SIGINT contexts.",
+      "layout": {
+        "container": "flex h-full w-full overflow-hidden",
+        "main_chat": "flex-1 flex flex-col min-w-0 border-r border-white/5",
+        "context_sidebar": "w-80 shrink-0 bg-[#121214] flex flex-col hidden lg:flex"
+      },
+      "chat_anatomy": {
+        "message_list": "flex-1 overflow-y-auto p-4 md:p-6 space-y-6 custom-scrollbar",
+        "message_row_user": "flex justify-end",
+        "message_bubble_user": "max-w-[80%] bg-white/5 border border-white/5 rounded-sm p-4 text-sm text-gray-200",
+        "message_row_ai": "flex justify-start",
+        "message_bubble_ai": "max-w-[80%] bg-transparent p-4 text-sm text-gray-300 flex flex-col gap-3",
+        "ai_avatar": "w-6 h-6 rounded-sm bg-[#007AFF]/20 border border-[#007AFF]/30 flex items-center justify-center text-[#007AFF] mb-2",
+        "telemetry_block": "bg-[#09090B] border border-white/10 rounded-sm p-3 font-mono text-xs text-gray-400 overflow-x-auto my-2",
+        "input_area": "p-4 border-t border-white/5 bg-[#09090B]",
+        "input_wrapper": "relative flex items-end w-full max-w-4xl mx-auto bg-[#121214] border border-white/10 rounded-sm focus-within:border-white/30 transition-colors",
+        "textarea": "w-full min-h-[56px] max-h-48 py-3 px-4 bg-transparent resize-none text-sm text-gray-200 placeholder:text-gray-600 focus:outline-none custom-scrollbar font-sans",
+        "send_button": "absolute right-2 bottom-2 w-8 h-8 flex items-center justify-center rounded-sm bg-white/10 text-white hover:bg-[#007AFF] hover:text-white transition-colors"
+      },
+      "context_anatomy": {
+        "header": "h-14 flex items-center px-4 border-b border-white/5 text-xs font-mono tracking-widest uppercase text-gray-500",
+        "content": "p-4 space-y-4 overflow-y-auto custom-scrollbar",
+        "context_chip": "bg-[#09090B] border border-white/5 rounded-sm p-3 flex flex-col gap-1.5",
+        "chip_label": "text-[10px] text-gray-500 uppercase font-mono flex items-center gap-2",
+        "chip_value": "text-xs text-gray-200 font-mono truncate",
+        "status_indicator": "w-2 h-2 rounded-full",
+        "status_active": "bg-[#10B981] shadow-[0_0_8px_rgba(16,185,129,0.4)]"
+      }
+    },
+    "RFDetector": {
+      "specifics": "Integration of rtl_433 decoding.",
+      "ui_addition": {
+        "alert_card": "bg-[#06B6D4]/5 border border-[#06B6D4]/20 rounded-sm p-4 flex items-center justify-between mb-4",
+        "alert_text": "flex flex-col gap-1",
+        "alert_title": "text-sm font-medium text-[#06B6D4]",
+        "alert_desc": "text-xs font-mono text-gray-400",
+        "action_button": "bg-[#06B6D4]/20 hover:bg-[#06B6D4]/30 text-[#06B6D4] border border-[#06B6D4]/30 h-8 px-3 rounded-sm text-xs font-medium font-mono uppercase transition-colors whitespace-nowrap",
+        "action_testid": "btn-launch-rtl433"
+      }
+    }
   },
-  "motion": {
-    "strategy": "Minimalist. Zero bounciness. Instant or very fast (100-150ms) transitions.",
-    "micro_interactions": "Hover states on table rows (bg-surface_elevated). Blinking dot for 'Live' recording status."
+  "testing": {
+    "attributes": "All interactive elements MUST use `data-testid` matching the pattern kebab-case-role-based."
   },
-  "media": {
-    "icons_library": "Phosphor Icons (for dense dashboards and technical feel)",
-    "images": "Not applicable for this local analyst tool. No stock photos needed. All data-driven."
-  },
-  "accessibility": {
-    "contrast": "Text meets APCA and WCAG AA standards. Large text 3:1, Normal text 4.5:1. Red/Green alerts have distinct icons/shapes to support color-blind users.",
-    "testing": "All interactive elements must include data-testid. E.g., data-testid='start-scan-btn'."
-  },
-  "3d_libraries": {
-    "strategy": "Not required. Focus on 2D Maps (Leaflet) and fast charts (Recharts) for power signals."
-  },
-  "UNIVERSAL_GUIDELINES_FOR_MAIN_AGENT": [
-    "DO NOT center align the app container. No .App { text-align: center; }.",
-    "Prioritize Recharts for signal power graphs. Use area charts with gradient fill to zero.",
-    "Use Leaflet (react-leaflet) for map. Use a dark tile provider if possible or apply `filter: invert(100%) hue-rotate(180deg) brightness(95%) contrast(90%);` to standard OSM tiles.",
-    "Tables should be dense: use smaller text (text-sm) and tight padding.",
-    "Use Phosphor Icons (yarn add @phosphor-icons/react).",
-    "Never use generic Vercel/Stripe looking components. Tactical, technical, rigid UI.",
-    "Use CSS Grid heavily for structural layout (e.g., grid-cols-12, h-screen).",
-    "No transparent backgrounds on dropdowns or overlays. Always use solid #121214 + border.",
-    "Include 'data-testid' on all actionable elements."
+  "universal_guidelines": [
+    "Prioritize optical alignment and generous inner padding inside bordered containers.",
+    "Do NOT use soft CSS shadows (box-shadow). Use 1px borders and opacity changes to establish depth (Tactical style).",
+    "Do NOT use fully transparent backgrounds for overlays, dropdowns, or headers where content scrolls underneath. Use solid background colors with opacity (e.g., bg-[#09090B]/90).",
+    "Keep border-radius small (rounded-sm or rounded-none) to maintain the raw technical feel.",
+    "Use JetBrains Mono specifically for numbers, frequencies, coordinates, MAC addresses, and IMSIs. Use IBM Plex Sans for general reading UI.",
+    "No bouncy physics animations. Transitions should feel mechanical and immediate (100-150ms)."
   ]
 }

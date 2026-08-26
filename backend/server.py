@@ -840,6 +840,61 @@ async def rf_sweep_stop():
     return await rf_detector.sweeper.stop()
 
 
+@api.post("/rf/rtl433")
+async def rf_rtl433(body: dict = Body(default={})):
+    import rf_detector
+    try:
+        return await rf_detector.rtl433_scan(body.get("freq_mhz"), body.get("duration_s", 8))
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+# ---------------- Local AI assistant (Ollama) -----------------------------------
+@api.get("/ai/status")
+async def ai_status():
+    import ai_assistant
+    return await ai_assistant.status()
+
+
+@api.post("/ai/config")
+async def ai_config(body: dict = Body(default={})):
+    import ai_assistant
+    try:
+        return await ai_assistant.set_config(body)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@api.post("/ai/chat")
+async def ai_chat(body: dict = Body(default={})):
+    import ai_assistant
+    msg = (body.get("message") or "").strip()
+    if not msg:
+        raise HTTPException(400, "message vide")
+    try:
+        return await ai_assistant.chat(body.get("session_id"), msg, body.get("history"))
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@api.post("/ai/analyze")
+async def ai_analyze(body: dict = Body(default={})):
+    import ai_assistant
+    try:
+        return await ai_assistant.analyze(body.get("session_id"))
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@api.post("/ai/action")
+async def ai_action(body: dict = Body(default={})):
+    import ai_assistant
+    action = body.get("action") or {}
+    if not action.get("action_type"):
+        raise HTTPException(400, "action invalide")
+    return await ai_assistant.execute_action(action, body.get("session_id"))
+
+
 # ---------------- Station 24/7 (watchdog + webhook alerts) -----------------------
 @api.get("/station/status")
 async def station_status():

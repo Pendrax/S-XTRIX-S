@@ -6,7 +6,7 @@ import { useSession } from "@/context/SessionContext";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { WaveSine, Play, Stop, MagnifyingGlass, Database, WarningCircle, Broadcast } from "@phosphor-icons/react";
+import { WaveSine, Play, Stop, MagnifyingGlass, Database, WarningCircle, Broadcast, Scan } from "@phosphor-icons/react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "sonner";
 
@@ -20,9 +20,10 @@ const BAND_PRESETS = {
   subghz: { lo: 300.0, hi: 928.0, label: "Sub-GHz complet" },
 };
 
-function SignalCard({ s, onCascade, cascading }) {
+function SignalCard({ s, onCascade, cascading, onRtl433, rtl433, decoding }) {
   const m = s.match || {};
   const gsm = s.gsm;
+  const subghz = !!m.band; // 315/433/868/915 ISM
   return (
     <div className="border border-border rounded-sm p-2.5 bg-surface" data-testid={`rf-signal-${s.freq_mhz}`}>
       <div className="flex items-center gap-3 flex-wrap">
@@ -34,13 +35,20 @@ function SignalCard({ s, onCascade, cascading }) {
             GSM · ARFCN {gsm.arfcn} · {gsm.band}
           </span>
         )}
-        {gsm && (
-          <Button data-testid={`rf-cascade-${gsm.arfcn}`} size="sm" onClick={() => onCascade(gsm.arfcn)}
-            disabled={cascading}
-            className="h-6 ml-auto gap-1 rounded-sm text-[10px] px-2">
-            <Broadcast size={12} /> Écouter (livemon ARFCN {gsm.arfcn})
-          </Button>
-        )}
+        <div className="ml-auto flex items-center gap-1.5">
+          {subghz && (
+            <button data-testid="btn-launch-rtl433" onClick={() => onRtl433(s.freq_mhz)} disabled={decoding}
+              className="bg-signal-active/15 hover:bg-signal-active/25 text-signal-active border border-signal-active/30 h-6 px-2 rounded-sm text-[10px] font-medium mono uppercase transition-colors flex items-center gap-1 disabled:opacity-50">
+              <Scan size={12} /> {decoding ? "…" : "Décoder (rtl_433)"}
+            </button>
+          )}
+          {gsm && (
+            <Button data-testid={`rf-cascade-${gsm.arfcn}`} size="sm" onClick={() => onCascade(gsm.arfcn)} disabled={cascading}
+              className="h-6 gap-1 rounded-sm text-[10px] px-2">
+              <Broadcast size={12} /> Écouter (livemon ARFCN {gsm.arfcn})
+            </Button>
+          )}
+        </div>
       </div>
       {(m.exact_count > 0 || m.band_count > 0) && (
         <div className="mt-1.5 space-y-1">
@@ -53,6 +61,28 @@ function SignalCard({ s, onCascade, cascading }) {
           {m.band_count > 0 && (
             <div className="text-[10px] text-muted-foreground">
               Autres dans la bande ({m.band_count}) : {m.band_matches?.slice(0, 4).map((d) => d.name).join(" · ")}
+            </div>
+          )}
+        </div>
+      )}
+      {rtl433 && (
+        <div className="mt-2 border-t border-border/50 pt-2" data-testid={`rtl433-result-${s.freq_mhz}`}>
+          <div className="text-[10px] uppercase tracking-wider text-signal-active mb-1">rtl_433 · {rtl433.count} trame(s) décodée(s)</div>
+          {rtl433.count === 0 ? (
+            <div className="text-[10px] text-muted-foreground mono">Aucun appareil décodé sur cette fréquence pendant l'écoute.</div>
+          ) : (
+            <div className="space-y-1">
+              {rtl433.events.slice(0, 8).map((ev, i) => (
+                <div key={i} className="text-[10px] mono text-foreground bg-background border border-border/50 rounded-sm px-2 py-1 overflow-x-auto">
+                  <span className="text-signal-active">{ev.model || "?"}</span>
+                  {ev.id != null && <span className="text-muted-foreground"> · id {ev.id}</span>}
+                  {ev.channel != null && <span className="text-muted-foreground"> · ch {ev.channel}</span>}
+                  {ev.temperature_C != null && <span> · {ev.temperature_C}°C</span>}
+                  {ev.humidity != null && <span> · {ev.humidity}%</span>}
+                  {ev.battery_ok != null && <span> · bat {ev.battery_ok ? "ok" : "low"}</span>}
+                  {ev.button != null && <span> · btn {ev.button}</span>}
+                </div>
+              ))}
             </div>
           )}
         </div>
@@ -98,6 +128,13 @@ export default function RfDetector() {
       if (e?.code === "no-session") { toast.error("Créez ou sélectionnez une session d'abord (bouton Nouvelle session)"); navigate("/capture"); }
       else toast.error(e?.response?.data?.detail || "Impossible de lancer livemon");
     },
+  });
+
+  const [rtl433Results, setRtl433Results] = useState({});
+  const rtl433M = useMutation({
+    mutationFn: (freq_mhz) => api.rfRtl433({ freq_mhz, duration_s: 8 }),
+    onSuccess: (r) => { setRtl433Results((p) => ({ ...p, [r.freq_mhz]: r })); r.count ? toast.success(`rtl_433 : ${r.count} trame(s) décodée(s)`) : toast.info("rtl_433 : aucun appareil décodé"); },
+    onError: (e) => toast.error(e?.response?.data?.detail || "rtl_433 indisponible"),
   });
 
   const running = !!st?.running;
@@ -185,7 +222,8 @@ export default function RfDetector() {
               ) : (
                 <>
                   <div className="text-[10px] uppercase tracking-wider text-muted-foreground">Fréquences actives détectées ({seen.length})</div>
-                  {seen.map((s) => <SignalCard key={s.freq_mhz} s={s} onCascade={cascadeM.mutate} cascading={cascadeM.isPending} />)}
+                  {seen.map((s) => <SignalCard key={s.freq_mhz} s={s} onCascade={cascadeM.mutate} cascading={cascadeM.isPending}
+                    onRtl433={rtl433M.mutate} rtl433={rtl433Results[s.freq_mhz]} decoding={rtl433M.isPending && rtl433M.variables === s.freq_mhz} />)}
                 </>
               )}
             </div>

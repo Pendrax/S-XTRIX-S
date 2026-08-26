@@ -1,0 +1,223 @@
+"""Local AI analyst assistant — powered by Ollama (100% on-device).
+
+Reads the REAL session telemetry (cells, threat scores, cipher downgrades,
+captured IMSI/TMSI, paging floods, live alerts) and lets a local Ollama model
+(default `mistral`) analyse it, answer questions, draft a report synthesis, and
+propose **defensive actions** against detected attacks.
+
+Ollama runs on the operator's own machine (http://localhost:11434) — nothing
+leaves the box. Like every hardware feature it is unavailable in the cloud
+preview (status.installed=false, chat returns a clean 400); the page, config
+and action framework stay fully functional and testable.
+"""
+import json
+import re
+
+import httpx
+
+from db import db
+
+DEFAULT = {"base_url": "http://localhost:11434", "model": "mistral", "auto_defense": False}
+
+SAFE_AUTO = {"enable_station", "send_webhook_alert", "flag_cell_rogue"}
+KNOWN_ACTIONS = SAFE_AUTO | {"start_sdcch_capture", "generate_report"}
+
+SYSTEM_PROMPT = (
+    "Tu es l'assistant analyste SIGINT défensif de « S XTRIX S PASSIF », un outil "
+    "LOCAL et PASSIF d'analyse de cellules GSM (détection d'IMSI-catcher / Rogue BTS) "
+    "via RTL-SDR. Tu réponds toujours en FRANÇAIS, de façon concise, technique et "
+    "actionnable. Tu t'appuies UNIQUEMENT sur la télémétrie réelle fournie ci-dessous "
+    "(ne jamais inventer de valeurs). Tu expliques les menaces en clair (bascule A5/0, "
+    "paging flood, LAC incohérent, IMSI capté) et tu donnes des recommandations de "
+    "protection concrètes.\n\n"
+    "Quand une menace justifie une action défensive, termine ta réponse par un bloc "
+    "```json contenant {\"actions\": [ ... ]}. Chaque action = "
+    "{\"action_type\", \"title\", \"description\", \"severity\" (info|warning|critical), "
+    "\"params\"}. Types autorisés : "
+    "enable_station (activer les alertes 24/7), "
+    "send_webhook_alert (params.message), "
+    "flag_cell_rogue (params.cell_key), "
+    "start_sdcch_capture (params.arfcn — nécessite le matériel), "
+    "generate_report. N'invente pas d'autres types. Si aucune action n'est nécessaire, "
+    "n'ajoute pas de bloc json."
+)
+
+
+# --------------------------- config ---------------------------
+async def _load():
+    doc = await db.settings.find_one({"key": "ai_config"})
+    if doc and isinstance(doc.get("value"), dict):
+        return {**DEFAULT, **doc["value"]}
+    return dict(DEFAULT)
+
+
+async def set_config(payload: dict):
+    cfg = await _load()
+    if payload.get("base_url"):
+        url = str(payload["base_url"]).strip().rstrip("/")
+        if not url.startswith(("http://", "https://")):
+            raise ValueError("base_url invalide (http:// ou https:// requis)")
+        cfg["base_url"] = url
+    if payload.get("model"):
+        cfg["model"] = str(payload["model"]).strip()
+    if "auto_defense" in payload:
+        cfg["auto_defense"] = bool(payload["auto_defense"])
+    await db.settings.update_one({"key": "ai_config"},
+                                 {"$set": {"key": "ai_config", "value": cfg}}, upsert=True)
+    return await status()
+
+
+async def status():
+    cfg = await _load()
+    installed, models, err = False, [], None
+    try:
+        async with httpx.AsyncClient(timeout=3) as cli:
+            r = await cli.get(f"{cfg['base_url']}/api/tags")
+            models = [m.get("name") for m in r.json().get("models", []) if m.get("name")]
+            installed = True
+    except Exception as e:
+        err = str(e)[:160]
+    return {**cfg, "installed": installed, "models": models,
+            "model_present": cfg["model"] in models, "error": err}
+
+
+# --------------------------- real telemetry context ---------------------------
+async def build_context(session_id):
+    ctx = {"session_id": session_id}
+    try:
+        s = await db.sessions.find_one({"id": session_id}, {"_id": 0}) if session_id else None
+        if s:
+            ctx["session"] = {"name": s.get("name"), "status": s.get("status")}
+    except Exception:
+        pass
+    try:
+        q = {"session_ids": session_id} if session_id else {}
+        cells = await db.cells.find(q, {"_id": 0, "point_stats": 0}).sort("score", -1).to_list(40)
+        ctx["cells_total"] = len(cells)
+        ctx["top_threats"] = [{
+            "cell_key": c.get("cell_key"), "arfcn": c.get("arfcn"), "plmn": c.get("plmn"),
+            "lac": c.get("lac"), "cid": c.get("cid"), "score": c.get("score"),
+            "level": c.get("threat_level"),
+            "threats": [t.get("label") for t in (c.get("threats") or [])][:6],
+            "ciphering": c.get("ciphering"),
+        } for c in cells if (c.get("score") or 0) > 0][:12]
+    except Exception:
+        pass
+    try:
+        import cipher_history
+        tl = await cipher_history.timeline(session_id, limit=200)
+        evs = tl.get("events", tl) if isinstance(tl, dict) else tl
+        dg = [e for e in (evs or []) if e.get("downgrade")]
+        ctx["cipher_downgrades"] = [{"cell_key": e.get("cell_key"), "arfcn": e.get("arfcn"),
+                                     "from": e.get("prev"), "to": e.get("ciphering")} for e in dg[-10:]]
+        ctx["cipher_downgrade_count"] = len(dg)
+    except Exception:
+        pass
+    try:
+        import imsi_catcher
+        summ = imsi_catcher.imsi_catcher.summary()
+        ctx["imsi_stats"] = summ.get("stats")
+        ctx["imsi_recent"] = [{"value": i["value"], "type": i["type"], "operator": i.get("operator"),
+                               "lac": i.get("lac"), "cid": i.get("cid")} for i in summ.get("items", [])[:10]]
+    except Exception:
+        pass
+    try:
+        from capture import capture
+        ctx["alerts_recent"] = capture.alerts().get("alerts", [])[-12:]
+    except Exception:
+        pass
+    return ctx
+
+
+def _parse_actions(text: str):
+    actions = []
+    for m in re.finditer(r"```json\s*(\{.*?\})\s*```", text, re.DOTALL):
+        try:
+            data = json.loads(m.group(1))
+            for a in (data.get("actions") or []):
+                at = a.get("action_type") or a.get("type")
+                if at in KNOWN_ACTIONS:
+                    a["action_type"] = at
+                    actions.append(a)
+        except Exception:
+            pass
+    return actions
+
+
+def _strip_json(text: str):
+    return re.sub(r"```json\s*\{.*?\}\s*```", "", text, flags=re.DOTALL).strip()
+
+
+async def _ollama_chat(messages, cfg):
+    async with httpx.AsyncClient(timeout=180) as cli:
+        r = await cli.post(f"{cfg['base_url']}/api/chat",
+                           json={"model": cfg["model"], "messages": messages, "stream": False})
+        r.raise_for_status()
+        return r.json()["message"]["content"]
+
+
+async def chat(session_id, message, history=None):
+    cfg = await _load()
+    st = await status()
+    if not st["installed"]:
+        raise ValueError(f"Ollama indisponible sur {cfg['base_url']} — installez Ollama puis "
+                         f"`ollama pull {cfg['model']}` sur votre machine locale.")
+    if not st["model_present"]:
+        raise ValueError(f"Modèle « {cfg['model']} » absent. Lancez `ollama pull {cfg['model']}`.")
+    ctx = await build_context(session_id)
+    system = SYSTEM_PROMPT + "\n\nTÉLÉMÉTRIE RÉELLE (JSON) :\n" + json.dumps(ctx, ensure_ascii=False, default=str)
+    msgs = [{"role": "system", "content": system}]
+    for h in (history or [])[-8:]:
+        if h.get("role") in ("user", "assistant") and h.get("content"):
+            msgs.append({"role": h["role"], "content": h["content"]})
+    msgs.append({"role": "user", "content": message})
+    reply = await _ollama_chat(msgs, cfg)
+    actions = _parse_actions(reply)
+    auto = []
+    if cfg.get("auto_defense"):
+        for a in actions:
+            if a["action_type"] in SAFE_AUTO:
+                auto.append(await execute_action(a, session_id))
+    return {"reply": _strip_json(reply), "raw": reply, "actions": actions,
+            "auto_executed": auto, "context": ctx}
+
+
+async def analyze(session_id):
+    return await chat(session_id,
+        "Analyse l'état actuel de la session : identifie les menaces (Rogue BTS, bascule A5/0, "
+        "paging flood, IMSI capté), explique-les en clair et propose les actions défensives "
+        "appropriées.", [])
+
+
+# --------------------------- defensive actions ---------------------------
+async def execute_action(action: dict, session_id=None):
+    t = action.get("action_type") or action.get("type")
+    params = action.get("params") or {}
+    if t == "enable_station":
+        import station
+        await station.station.set_config({"enabled": True})
+        return {"action_type": t, "ok": True, "result": "Station 24/7 activée (alertes)."}
+    if t == "send_webhook_alert":
+        import station
+        rec = await station.station._dispatch(
+            "ai_alert", params.get("severity", "critical"),
+            params.get("message") or action.get("description") or "Alerte défensive IA", params)
+        return {"action_type": t, "ok": rec["ok"], "result": rec}
+    if t == "flag_cell_rogue":
+        ck = params.get("cell_key")
+        if not ck:
+            return {"action_type": t, "ok": False, "result": "cell_key manquant"}
+        await db.cells.update_one({"cell_key": ck},
+            {"$set": {"ai_flag": {"rogue": True, "note": action.get("description", "Signalé par l'IA")}}})
+        await db.manual_flags.update_one({"cell_key": ck},
+            {"$set": {"cell_key": ck, "session_id": session_id, "source": "ai",
+                      "note": action.get("description", "")}}, upsert=True)
+        return {"action_type": t, "ok": True, "result": f"Cellule {ck} marquée Rogue."}
+    if t == "start_sdcch_capture":
+        return {"action_type": t, "ok": False, "gated": True,
+                "result": f"Matériel requis : lancez grgsm_livemon + SDCCH sur l'ARFCN "
+                          f"{params.get('arfcn', '?')} depuis la page Capture (RTL-SDR local)."}
+    if t == "generate_report":
+        return {"action_type": t, "ok": False, "gated": True,
+                "result": "Utilisez le bouton « Rapport » (barre du haut) pour le PDF/CSV signé."}
+    return {"action_type": t, "ok": False, "result": "action inconnue"}

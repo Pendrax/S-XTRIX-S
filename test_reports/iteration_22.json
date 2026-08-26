@@ -1,0 +1,25 @@
+{
+  "summary": "Iteration 22 — Local AI (Ollama) + rtl_433 cascade + sidebar refonte. Backend: 13/13 pytest passed. Frontend: sidebar 5 groups + collapse + persistence OK, all 20 nav-* links exist, AI page (status/config/analyze/messages/input/send/context) fully functional, gated chat correctly surfaces French Ollama-indisponible error, RF page loads without console errors. No regressions.",
+  "backend_issues": { "critical": [], "minor": [] },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_iter22_ai_rtl433.py",
+    "/app/test_reports/pytest/iter22.xml"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "server.py is now 1216 lines — approaching the 700-line soft limit; consider splitting AI/Station/RF routers into separate modules.",
+    "ai_assistant.execute_action returns HTTP 200 even for unknown action_type (falls through to 'action inconnue' with ok:false). Acceptable but a 400 would be more RESTful.",
+    "GET /api/ai/status probes localhost:11434 on every call with 3s timeout — could add short in-memory cache to avoid latency spikes on dashboard polling."
+  ],
+  "updated_files": [],
+  "success_rate": { "backend": "100%", "frontend": "100%" },
+  "seed_data_creation": "Created MongoDB doc via defensive action test: cells.ai_flag on cell_key='test-cell' and manual_flags entry. Station config toggled but reset to enabled:false at end. ai_config left with model 'mistral', base_url 'http://localhost:11434', auto_defense false as requested.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Version is 2.6.0. All Ollama and rtl_433 endpoints return clean HTTP 400 in cloud (never 500) — that's the expected gated behavior. Sidebar collapse state stored in localStorage 'xtrix.sidebar.collapsed'. Test 'test-cell' Rogue flag and manual_flags entry left in db (harmless test data with TEST-ish key)."
+}

@@ -1,5 +1,6 @@
 import "@/App.css";
-import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from "react-router-dom";
+import { motion } from "framer-motion";
 import { SessionProvider } from "@/context/SessionContext";
 import { Sidebar } from "@/components/Sidebar";
 import { TopBar } from "@/components/TopBar";
@@ -24,16 +25,28 @@ import Tetra from "@/pages/Tetra";
 import ImsiCatcher from "@/pages/ImsiCatcher";
 import RfDetector from "@/pages/RfDetector";
 import Station from "@/pages/Station";
+import AiAssistant from "@/pages/AiAssistant";
 
-const TITLES = { "/live": "Live Scan", "/spectrum": "Spectre / Fréquences", "/map": "Map & Cells", "/threats": "Détecteur Rogue BTS", "/correlations": "Corrélations / Menaces persistantes", "/timeline": "Rejeu temporel", "/community": "Base communautaire", "/cipher": "Historique du chiffrement", "/paging": "Détecteur de paging", "/multirx": "Multi-Récepteur", "/tetra": "Décodeur TETRA", "/imsi": "IMSI Catcher", "/rf": "Détecteur RF (toute fréquence)", "/station": "Station 24/7", "/decode": "Décodage GSM", "/decoder": "Décodeur de fichiers (grgsm_decode)", "/capture": "Capture Wireshark", "/integrity": "Crypto & Intégrité", "/replay": "Session Replay" };
+const TITLES = { "/live": "Live Scan", "/spectrum": "Spectre / Fréquences", "/map": "Map & Cells", "/threats": "Détecteur Rogue BTS", "/correlations": "Corrélations / Menaces persistantes", "/timeline": "Rejeu temporel", "/community": "Base communautaire", "/cipher": "Historique du chiffrement", "/paging": "Détecteur de paging", "/multirx": "Multi-Récepteur", "/tetra": "Décodeur TETRA", "/imsi": "IMSI Catcher", "/rf": "Détecteur RF (toute fréquence)", "/station": "Station 24/7", "/ai": "Assistant IA", "/decode": "Décodage GSM", "/decoder": "Décodeur de fichiers (grgsm_decode)", "/capture": "Capture Wireshark", "/integrity": "Crypto & Intégrité", "/replay": "Session Replay" };
 
 function Shell({ title, children }) {
+  const location = useLocation();
   return (
     <div className="flex h-screen w-screen overflow-hidden bg-background text-foreground grain">
       <Sidebar />
       <div className="flex flex-col flex-1 min-w-0">
         <TopBar title={title} />
-        <main className="flex-1 min-h-0 overflow-hidden relative">{children}</main>
+        <main className="flex-1 min-h-0 overflow-hidden relative">
+          <motion.div
+            key={location.pathname}
+            className="h-full w-full"
+            initial={{ opacity: 0, y: 4 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.15, ease: "easeOut" }}
+          >
+            {children}
+          </motion.div>
+        </main>
       </div>
     </div>
   );
@@ -61,6 +74,7 @@ function App() {
             <Route path="/imsi" element={<Shell title={TITLES["/imsi"]}><ImsiCatcher /></Shell>} />
             <Route path="/rf" element={<Shell title={TITLES["/rf"]}><RfDetector /></Shell>} />
             <Route path="/station" element={<Shell title={TITLES["/station"]}><Station /></Shell>} />
+            <Route path="/ai" element={<Shell title={TITLES["/ai"]}><AiAssistant /></Shell>} />
             <Route path="/decode" element={<Shell title={TITLES["/decode"]}><Decoder /></Shell>} />
             <Route path="/decoder" element={<Shell title={TITLES["/decoder"]}><FileDecoder /></Shell>} />
             <Route path="/capture" element={<Shell title={TITLES["/capture"]}><Capture /></Shell>} />

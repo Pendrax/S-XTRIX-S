@@ -4,7 +4,7 @@ Bump APP_VERSION whenever a user-visible feature lands, and keep
 frontend/src/lib/version.js in sync: the UI compares both and warns when a
 Docker image was not rebuilt (the React bundle is baked at image build time).
 """
-APP_VERSION = "2.5.0"
+APP_VERSION = "2.6.0"
 BUILD_DATE = "2026-06-27"
 
 FEATURES = [
@@ -32,4 +32,7 @@ FEATURES = [
     "détecteur RF toute fréquence (balayage rtl_power + base RF-Protocol-Database 692 protocoles Sub-GHz)",
     "cascade balayage RF → livemon (porteuse GSM détectée → écoute directe du canal)",
     "station 24/7 autonome (watchdog du balayage + alertes webhook sur A5/0, paging flood, nouvelle IMSI)",
+    "assistant IA local (Ollama/mistral : analyse des menaces, Q&R, synthèse, actions défensives)",
+    "cascade rtl_433 (décodage réel des capteurs/télécommandes 433/868/915 MHz depuis le détecteur RF)",
+    "navigation groupée repliable + en-têtes uniformes + transitions fluides",
 ]

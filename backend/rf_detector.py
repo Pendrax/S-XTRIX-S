@@ -293,4 +293,39 @@ class RfSweeper:
         return self.status()
 
 
+def _rtl433_bin():
+    return shutil.which("rtl_433")
+
+
+async def rtl433_scan(freq_mhz, duration_s=8):
+    """Decode real Sub-GHz devices at a frequency with rtl_433 (one-shot)."""
+    if not _rtl433_bin():
+        raise ValueError("rtl_433 introuvable — installez-le en local (apt install rtl-433)")
+    freq_mhz = float(freq_mhz)
+    if not (24.0 <= freq_mhz <= 1766.0):
+        raise ValueError("Fréquence hors limite RTL-SDR (24–1766 MHz)")
+    duration_s = max(3, min(int(duration_s), 30))
+    busy = sorted(DEVICE_HOLDERS)
+    if busy:
+        raise ValueError(f"Clé RTL-SDR occupée par : {', '.join(busy)}")
+    DEVICE_HOLDERS.add("rtl433")
+    try:
+        cmd = ["rtl_433", "-f", str(int(freq_mhz * 1e6)), "-F", "json", "-T", str(duration_s)]
+        proc = await asyncio.create_subprocess_exec(
+            *cmd, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
+        out, _ = await asyncio.wait_for(proc.communicate(), timeout=duration_s + 20)
+        events = []
+        for line in out.decode(errors="ignore").splitlines():
+            line = line.strip()
+            if line.startswith("{"):
+                try:
+                    events.append(json.loads(line))
+                except Exception:
+                    pass
+        return {"freq_mhz": freq_mhz, "duration_s": duration_s,
+                "count": len(events), "events": events[:200]}
+    finally:
+        DEVICE_HOLDERS.discard("rtl433")
+
+
 sweeper = RfSweeper()
