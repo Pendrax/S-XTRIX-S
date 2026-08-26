@@ -4,7 +4,7 @@ Bump APP_VERSION whenever a user-visible feature lands, and keep
 frontend/src/lib/version.js in sync: the UI compares both and warns when a
 Docker image was not rebuilt (the React bundle is baked at image build time).
 """
-APP_VERSION = "2.8.0"
+APP_VERSION = "2.9.0"
 BUILD_DATE = "2026-06-28"
 
 FEATURES = [
@@ -41,4 +41,9 @@ FEATURES = [
     "carte KrakenSDR : ellipse d'incertitude réelle (matrice de covariance) + piste GPS du récepteur tracée",
     "auto-goniométrie IA : radiogoniométrie KrakenSDR déclenchée automatiquement sur Rogue BTS confirmée + alerte position estimée",
     "pont GopherTrunk : scanner radio numérique trunked (P25/DMR/TETRA/NXDN/Motorola/EDACS/LTR) — démon Go headless + journal d'appels + voix décodées",
+    "décodeur TMSI EAP-SIM/AKA (3GPP S3-020654) : pseudonyme → IMSI par clé AES du serveur 3GPP-AAA",
+    "mappeur MSISDN→TMSI (attaque par intersection d'ensembles, port tmsi-sniffer) sur le flux de paging réel",
+    "contre-surveillance / TSCM (port rf_surveillance) : détection de scanners hostiles (séquentiel/aléatoire/ciblé/sonde active) + empreinte d'appareil + score de menace 0-10",
+    "support SDR large bande (HackRF/USRP/bladeRF/Airspy/LimeSDR via hackrf_sweep/soapy_power) + bandes LTE/5G (700/800/900/1800/2100/2600 MHz, n78 3.5 GHz)",
+    "carte live GopherTrunk : appels trunked épinglés par talkgroup géolocalisé",
 ]

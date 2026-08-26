@@ -18,6 +18,8 @@ import json
 import shutil
 import time
 from pathlib import Path
+
+import sdr_backends
 from statistics import median
 
 from scan_engine import DEVICE_HOLDERS
@@ -205,42 +207,49 @@ class RfSweeper:
 
     def status(self):
         seen = sorted(self._seen.values(), key=lambda s: -s["peak_dbm"])
+        allbands = {**BANDS, **{k: (a, b, c) for k, (a, b, c) in sdr_backends.WIDE_BANDS.items()}}
         return {**self._state, "running": self._running,
                 "installed": bool(_rtl_power_bin()),
-                "bands": {k: {"lo": v[0], "hi": v[1], "label": v[2]} for k, v in BANDS.items()},
+                "device": self._state.get("device", "rtl-sdr"),
+                "backends": sdr_backends.detect_backends(),
+                "bands": {k: {"lo": v[0], "hi": v[1], "label": v[2]} for k, v in allbands.items()},
                 "seen": seen[:200]}
 
     def _log(self, msg):
         self._state["log"] = (self._state["log"] + [f"{time.strftime('%H:%M:%S')} {msg}"])[-60:]
 
     async def start(self, band="ism433", lo_mhz=None, hi_mhz=None, bin_khz=10.0,
-                    gain=None, peak_db=8.0):
+                    gain=None, peak_db=8.0, device="rtl-sdr"):
         if self._running:
             raise ValueError("Balayage RF déjà en cours")
-        if not _rtl_power_bin():
-            raise ValueError("rtl_power introuvable — nécessite RTL-SDR local (rtl-sdr installé)")
-        if band in BANDS:
-            lo_mhz, hi_mhz, _ = BANDS[band]
+        if device not in sdr_backends.BACKENDS:
+            raise ValueError(f"SDR inconnu : {device}")
+        b = sdr_backends.BACKENDS[device]
+        if not sdr_backends.tool_available(device):
+            raise ValueError(f"{b['tool']} introuvable — {b['label']} requis (local)")
+        allbands = {**BANDS, **sdr_backends.WIDE_BANDS}
+        if band in allbands:
+            lo_mhz, hi_mhz = allbands[band][0], allbands[band][1]
         lo_mhz = float(lo_mhz); hi_mhz = float(hi_mhz)
-        if not (24.0 <= lo_mhz < hi_mhz <= 1766.0):
-            raise ValueError("Plage hors limite RTL-SDR (24–1766 MHz)")
+        if not (b["lo"] <= lo_mhz < hi_mhz <= b["hi"]):
+            raise ValueError(f"Plage hors limite {b['label']} ({b['lo']}–{b['hi']} MHz)")
         busy = sorted(DEVICE_HOLDERS)
         if busy:
-            raise ValueError(f"Clé RTL-SDR occupée par : {', '.join(busy)}")
+            raise ValueError(f"SDR occupé par : {', '.join(busy)}")
         DEVICE_HOLDERS.add("rf")
         self._state = self._idle()
         self._seen.clear()
         self._state.update({"band": band, "range_mhz": [lo_mhz, hi_mhz],
-                            "started_at": time.time()})
+                            "device": device, "started_at": time.time()})
         self._running = True
-        self._task = asyncio.create_task(self._run(lo_mhz, hi_mhz, bin_khz, gain, peak_db))
-        self._log(f"Balayage {lo_mhz}-{hi_mhz} MHz démarré")
+        self._task = asyncio.create_task(self._run(lo_mhz, hi_mhz, bin_khz, gain, peak_db, device))
+        self._log(f"Balayage {lo_mhz}-{hi_mhz} MHz ({b['label']}) démarré")
         return self.status()
 
-    async def _run(self, lo, hi, bin_khz, gain, peak_db):
+    async def _run(self, lo, hi, bin_khz, gain, peak_db, device="rtl-sdr"):
         try:
             while self._running:
-                text = await self._one_sweep(lo, hi, bin_khz, gain)
+                text = await self._one_sweep(lo, hi, bin_khz, gain, device)
                 if text is None:
                     break
                 pts = _parse_rtl_power(text)
@@ -261,17 +270,13 @@ class RfSweeper:
             self._running = False
             DEVICE_HOLDERS.discard("rf")
 
-    async def _one_sweep(self, lo_mhz, hi_mhz, bin_khz, gain):
+    async def _one_sweep(self, lo_mhz, hi_mhz, bin_khz, gain, device="rtl-sdr"):
         out = "/tmp/rf_sweep.csv"
-        cmd = ["rtl_power", "-f",
-               f"{int(lo_mhz * 1e6)}:{int(hi_mhz * 1e6)}:{int(bin_khz * 1e3)}",
-               "-i", "1", "-1", out]
-        if gain and str(gain).lower() != "auto":
-            cmd += ["-g", str(gain)]
+        cmd = sdr_backends.build_sweep_cmd(device, lo_mhz, hi_mhz, bin_khz, gain, out)
         try:
             proc = await asyncio.create_subprocess_exec(
                 *cmd, stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.PIPE)
-            _, err = await asyncio.wait_for(proc.communicate(), timeout=60)
+            _, err = await asyncio.wait_for(proc.communicate(), timeout=90)
         except Exception as ex:
             self._state["error"] = str(ex)
             return None

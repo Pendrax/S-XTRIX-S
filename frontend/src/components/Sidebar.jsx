@@ -4,6 +4,7 @@ import {
   Waveform, MapTrifold, ClockCounterClockwise, Broadcast, Binary, ShareNetwork,
   WaveTriangle, Fingerprint, WarningOctagon, Path, FilmSlate, Globe, FileAudio,
   LockKeyOpen, Stack, Bell, Radio, Detective, WaveSine, Heartbeat, Brain, SidebarSimple, Compass, Crosshair,
+  IdentificationCard, ShieldWarning,
 } from "@phosphor-icons/react";
 
 const GROUPS = [
@@ -21,6 +22,8 @@ const GROUPS = [
     items: [
       { to: "/threats", label: "Détecteur Rogue BTS", icon: WarningOctagon, testid: "nav-threats" },
       { to: "/imsi", label: "IMSI Catcher", icon: Detective, testid: "nav-imsi" },
+      { to: "/tmsi", label: "TMSI / Identités", icon: IdentificationCard, testid: "nav-tmsi" },
+      { to: "/surveillance", label: "Contre-surveillance", icon: ShieldWarning, testid: "nav-surveillance" },
       { to: "/paging", label: "Détecteur de paging", icon: Bell, testid: "nav-paging" },
       { to: "/correlations", label: "Corrélations", icon: Path, testid: "nav-correlations" },
       { to: "/cipher", label: "Historique chiffrement", icon: LockKeyOpen, testid: "nav-cipher" },

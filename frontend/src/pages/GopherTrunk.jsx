@@ -1,11 +1,12 @@
 import React, { useState, useEffect } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { MapContainer, TileLayer, CircleMarker, Popup, useMap } from "react-leaflet";
 import { api } from "@/lib/api";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { EmptyState } from "@/components/EmptyState";
-import { Broadcast, Play, Stop, Gear, SpeakerHigh, UsersThree, Stack } from "@phosphor-icons/react";
+import { Broadcast, Play, Stop, Gear, SpeakerHigh, UsersThree, Stack, MapPin, Trash } from "@phosphor-icons/react";
 import { toast } from "sonner";
 
 function Stat({ label, value, tone }) {
@@ -17,18 +18,50 @@ function Stat({ label, value, tone }) {
   );
 }
 
+const callTg = (c) => String(c.talkgroup ?? c.tg ?? c.talkgroup_id ?? c.talkgroup_alias ?? "");
+
+function AutoSize() {
+  const map = useMap();
+  useEffect(() => { const t = setTimeout(() => map.invalidateSize({ animate: false }), 200); return () => clearTimeout(t); }, [map]);
+  return null;
+}
+
+function GTMap({ markers }) {
+  const center = markers[0] ? [markers[0].lat, markers[0].lon] : [48.8566, 2.3522];
+  return (
+    <MapContainer center={center} zoom={12} minZoom={3} maxZoom={19} className="h-full w-full">
+      <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" attribution="&copy; OpenStreetMap" className="dark-tiles" maxZoom={19} keepBuffer={4} />
+      <AutoSize />
+      {markers.map((m) => (
+        <CircleMarker key={m.key} center={[m.lat, m.lon]} radius={m.active ? 12 : 7}
+          pathOptions={{ color: m.active ? "#EF4444" : "#06B6D4", fillColor: m.active ? "#EF4444" : "#06B6D4", fillOpacity: m.active ? 0.6 : 0.4, weight: m.active ? 3 : 1.5 }}>
+          <Popup><div className="mono text-xs">
+            <b style={{ color: m.active ? "#EF4444" : "#06B6D4" }}>{m.label}</b><br />
+            TG {m.key}<br />{m.count} appel(s){m.active ? " · EN COURS" : ""}
+          </div></Popup>
+        </CircleMarker>
+      ))}
+    </MapContainer>
+  );
+}
+
 export default function GopherTrunk() {
   const qc = useQueryClient();
   const [showCfg, setShowCfg] = useState(false);
   const [baseUrl, setBaseUrl] = useState("");
   const [configPath, setConfigPath] = useState("");
   const [hydrated, setHydrated] = useState(false);
+  const [locTg, setLocTg] = useState("");
+  const [locLat, setLocLat] = useState("");
+  const [locLon, setLocLon] = useState("");
+  const [locLabel, setLocLabel] = useState("");
 
   const { data: st } = useQuery({ queryKey: ["gt-status"], queryFn: api.gophertrunkStatus, refetchInterval: 3000 });
   const reachable = !!st?.reachable;
   const { data: cd } = useQuery({ queryKey: ["gt-calls"], queryFn: () => api.gophertrunkCalls(100), refetchInterval: 4000, enabled: reachable });
   const { data: sysd } = useQuery({ queryKey: ["gt-systems"], queryFn: api.gophertrunkSystems, refetchInterval: 10000, enabled: reachable });
   const { data: tgd } = useQuery({ queryKey: ["gt-tg"], queryFn: api.gophertrunkTalkgroups, refetchInterval: 10000, enabled: reachable });
+  const { data: locd } = useQuery({ queryKey: ["gt-locs"], queryFn: api.gophertrunkTgLocations, refetchInterval: 8000 });
 
   useEffect(() => {
     if (st && !hydrated) { setBaseUrl(st.base_url || "http://localhost:8080"); setConfigPath(st.config_path || ""); setHydrated(true); }
@@ -37,13 +70,50 @@ export default function GopherTrunk() {
   const saveM = useMutation({ mutationFn: () => api.gophertrunkConfig({ base_url: baseUrl, config_path: configPath }), onSuccess: () => { toast.success("Configuration enregistrée"); qc.invalidateQueries({ queryKey: ["gt-status"] }); setShowCfg(false); }, onError: (e) => toast.error(e?.response?.data?.detail || "Erreur") });
   const startM = useMutation({ mutationFn: api.gophertrunkStart, onSuccess: () => { toast.success("GopherTrunk démarré"); qc.invalidateQueries({ queryKey: ["gt-status"] }); }, onError: (e) => toast.error(e?.response?.data?.detail || "Démarrage impossible") });
   const stopM = useMutation({ mutationFn: api.gophertrunkStop, onSuccess: () => { toast.info("GopherTrunk arrêté"); qc.invalidateQueries({ queryKey: ["gt-status"] }); } });
+  const saveLocM = useMutation({
+    mutationFn: () => api.gophertrunkSetTgLocation({ tg: locTg, lat: Number(locLat), lon: Number(locLon), label: locLabel }),
+    onSuccess: () => { toast.success(`Talkgroup ${locTg} géolocalisé`); setLocTg(""); setLocLat(""); setLocLon(""); setLocLabel(""); qc.invalidateQueries({ queryKey: ["gt-locs"] }); },
+    onError: (e) => toast.error(e?.response?.data?.detail || "Erreur"),
+  });
+  const delLocM = useMutation({ mutationFn: (tg) => api.gophertrunkDelTgLocation(tg), onSuccess: () => qc.invalidateQueries({ queryKey: ["gt-locs"] }) });
 
   const calls = cd?.calls || [];
   const systems = sysd?.systems || [];
   const talkgroups = tgd?.talkgroups || [];
+  const locations = locd?.locations || {};
   const running = !!st?.running;
   const binaryPresent = !!st?.binary_present;
   const activeCalls = calls.filter((c) => c.active || c.state === "active" || (!c.end_time && !c.ended_at && c.start_time));
+
+  const markers = Object.entries(locations).map(([k, loc]) => ({
+    key: k, lat: loc.lat, lon: loc.lon, label: loc.label || k,
+    count: calls.filter((c) => callTg(c) === k).length,
+    active: activeCalls.some((c) => callTg(c) === k),
+  }));
+
+  const LocationManager = (
+    <div className="border-t border-border pt-2 space-y-2" data-testid="gt-loc-manager">
+      <div className="text-[10px] uppercase tracking-wider text-muted-foreground flex items-center gap-1.5"><MapPin size={12} /> Géolocalisation des talkgroups (carte live)</div>
+      <div className="flex items-end gap-2 flex-wrap">
+        <div className="w-28"><label className="text-[9px] text-muted-foreground">Talkgroup</label><Input data-testid="gt-loc-tg" value={locTg} onChange={(e) => setLocTg(e.target.value)} placeholder="TG 101" className="h-8 rounded-sm text-xs mono mt-0.5" /></div>
+        <div className="w-24"><label className="text-[9px] text-muted-foreground">Lat</label><Input data-testid="gt-loc-lat" value={locLat} onChange={(e) => setLocLat(e.target.value)} placeholder="48.85" className="h-8 rounded-sm text-xs mono mt-0.5" /></div>
+        <div className="w-24"><label className="text-[9px] text-muted-foreground">Lon</label><Input data-testid="gt-loc-lon" value={locLon} onChange={(e) => setLocLon(e.target.value)} placeholder="2.35" className="h-8 rounded-sm text-xs mono mt-0.5" /></div>
+        <div className="w-28"><label className="text-[9px] text-muted-foreground">Libellé</label><Input data-testid="gt-loc-label" value={locLabel} onChange={(e) => setLocLabel(e.target.value)} placeholder="Police" className="h-8 rounded-sm text-xs mt-0.5" /></div>
+        <Button data-testid="gt-loc-save" size="sm" onClick={() => saveLocM.mutate()} disabled={!locTg || !locLat || !locLon || saveLocM.isPending} className="h-8 rounded-sm">Assigner</Button>
+      </div>
+      {Object.keys(locations).length > 0 ? (
+        <div className="flex flex-wrap gap-1.5" data-testid="gt-loc-list">
+          {Object.entries(locations).map(([k, loc]) => (
+            <span key={k} className="mono text-[10px] px-1.5 py-0.5 rounded-sm border border-border bg-surface text-foreground flex items-center gap-1">
+              {loc.label || k} <button data-testid={`gt-loc-del-${k}`} onClick={() => delLocM.mutate(k)} className="text-signal-alert hover:opacity-70"><Trash size={11} /></button>
+            </span>
+          ))}
+        </div>
+      ) : (
+        <div className="text-[10px] text-muted-foreground" data-testid="gt-loc-list">Aucun talkgroup géolocalisé — assignez lat/lon pour les épingler sur la carte live.</div>
+      )}
+    </div>
+  );
 
   return (
     <div className="flex flex-col h-full min-h-0" data-testid="gophertrunk-page">
@@ -65,7 +135,7 @@ export default function GopherTrunk() {
       </div>
 
       {showCfg && (
-        <div className="px-4 py-3 border-b border-border bg-surface space-y-2" data-testid="gt-config">
+        <div className="px-4 py-3 border-b border-border bg-surface space-y-3" data-testid="gt-config">
           <div className="flex items-end gap-3 flex-wrap">
             <div className="w-64"><label className="text-[9px] uppercase tracking-wider text-muted-foreground">URL du démon GopherTrunk</label>
               <Input data-testid="gt-base-url" value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} placeholder="http://localhost:8080" className="h-9 rounded-sm text-xs mono mt-0.5" /></div>
@@ -75,6 +145,7 @@ export default function GopherTrunk() {
           </div>
           <p className="text-[10px] text-muted-foreground">Scanner radio numérique trunked (P25/DMR/TETRA/NXDN/Motorola/EDACS/LTR…) — binaire Go pur. Installez-le en local via <span className="mono">./install-gophertrunk.sh</span>, configurez vos systèmes dans <span className="mono">config.yaml</span>. Indisponible en cloud.</p>
           {st?.stderr_tail?.length > 0 && <pre className="text-[10px] mono text-signal-alert bg-background border border-border rounded-sm p-2 max-h-28 overflow-auto" data-testid="gt-stderr">{st.stderr_tail.join("\n")}</pre>}
+          {LocationManager}
         </div>
       )}
 
@@ -84,12 +155,17 @@ export default function GopherTrunk() {
             title="GopherTrunk indisponible"
             description={binaryPresent
               ? "Binaire présent — cliquez « Démarrer le démon » (nécessite une clé SDR et un config.yaml valide)."
-              : "Scanner trunked P25/DMR/TETRA/NXDN local (binaire Go pur). Installez-le via ./install-gophertrunk.sh puis configurez vos systèmes. Indisponible en cloud."}
+              : "Scanner trunked P25/DMR/TETRA/NXDN local (binaire Go pur). Installez-le via ./install-gophertrunk.sh puis configurez vos systèmes. La géolocalisation des talkgroups (⚙) reste configurable hors ligne."}
             action={<span className="mono text-[11px] text-muted-foreground">{st?.base_url}</span>} />
         </div>
       ) : (
         <div className="flex-1 flex min-h-0">
           <div className="flex-1 min-w-0 border-r border-border flex flex-col">
+            {markers.length > 0 && (
+              <div className="h-64 shrink-0 border-b border-border relative" data-testid="gt-map">
+                <GTMap markers={markers} />
+              </div>
+            )}
             <ScrollArea className="flex-1">
               <div className="p-4 space-y-4">
                 <div className="flex gap-2 flex-wrap" data-testid="gt-stats">
@@ -97,6 +173,7 @@ export default function GopherTrunk() {
                   <Stat label="Appels" value={calls.length} />
                   <Stat label="Actifs" value={activeCalls.length} tone={activeCalls.length ? "text-signal-active" : "text-foreground"} />
                   <Stat label="Talkgroups" value={talkgroups.length} />
+                  <Stat label="Géolocalisés" value={Object.keys(locations).length} />
                 </div>
 
                 {systems.length > 0 && (

@@ -205,5 +205,24 @@ class GopherTrunkManager:
             except Exception:
                 pass
 
+    # ---------------- talkgroup geolocation (live map) ----------------
+    async def get_tg_locations(self):
+        doc = await db.settings.find_one({"key": "gophertrunk_tg_locations"})
+        return doc["value"] if doc and isinstance(doc.get("value"), dict) else {}
+
+    async def set_tg_location(self, tg, lat, lon, label=""):
+        locs = await self.get_tg_locations()
+        locs[str(tg)] = {"lat": float(lat), "lon": float(lon), "label": label or str(tg)}
+        await db.settings.update_one({"key": "gophertrunk_tg_locations"},
+            {"$set": {"key": "gophertrunk_tg_locations", "value": locs}}, upsert=True)
+        return locs
+
+    async def delete_tg_location(self, tg):
+        locs = await self.get_tg_locations()
+        locs.pop(str(tg), None)
+        await db.settings.update_one({"key": "gophertrunk_tg_locations"},
+            {"$set": {"key": "gophertrunk_tg_locations", "value": locs}}, upsert=True)
+        return locs
+
 
 gophertrunk = GopherTrunkManager()

@@ -97,6 +97,7 @@ export default function RfDetector() {
   const { activeId } = useSession();
   const [tab, setTab] = useState("sweep");
   const [band, setBand] = useState("ism433");
+  const [device, setDevice] = useState("rtl-sdr");
   const [gain, setGain] = useState("");
   // DB browser filters
   const [q, setQ] = useState("");
@@ -111,7 +112,7 @@ export default function RfDetector() {
   });
 
   const startM = useMutation({
-    mutationFn: () => api.rfSweepStart({ band, gain: gain.trim() || undefined }),
+    mutationFn: () => api.rfSweepStart({ band, device, gain: gain.trim() || undefined }),
     onSuccess: () => { toast.success("Balayage RF démarré"); qc.invalidateQueries({ queryKey: ["rf-sweep"] }); },
     onError: (e) => toast.error(e?.response?.data?.detail || "Démarrage impossible"),
   });
@@ -139,6 +140,9 @@ export default function RfDetector() {
 
   const running = !!st?.running;
   const installed = !!st?.installed;
+  const backends = st?.backends?.backends || [];
+  const curBackend = backends.find((b) => b.id === device);
+  const deviceAvail = curBackend ? curBackend.available : installed;
   const seen = st?.seen || [];
   const live = st?.signals || [];
   const bands = st?.bands || {};
@@ -174,12 +178,23 @@ export default function RfDetector() {
               et identifie chaque fréquence active à partir de la base <a href="https://github.com/Ringmast4r/RF-Protocol-Database" target="_blank" rel="noreferrer" className="text-primary underline">RF-Protocol-Database</a> (692 signatures).
               Nécessite la clé RTL-SDR (local).
             </p>
-            {st && !installed && (
+            {st && !deviceAvail && (
               <div className="text-[10px] mono text-signal-alert flex items-center gap-1" data-testid="rf-unavailable">
-                <WarningCircle size={12} /> rtl_power introuvable — balayage disponible en local (RTL-SDR)
+                <WarningCircle size={12} /> {curBackend?.tool || "rtl_power"} introuvable — {curBackend?.label || "RTL-SDR"} requis (local)
               </div>
             )}
             <div className="flex items-end gap-3 flex-wrap">
+              <div className="w-44">
+                <label className="text-[9px] uppercase tracking-wider text-muted-foreground">SDR</label>
+                <Select value={device} onValueChange={setDevice} disabled={running}>
+                  <SelectTrigger data-testid="rf-device" className="h-9 mt-0.5 rounded-sm text-xs mono bg-surface border-border"><SelectValue /></SelectTrigger>
+                  <SelectContent className="bg-surface-elevated border-border">
+                    {(backends.length ? backends : [{ id: "rtl-sdr", label: "RTL-SDR", available: installed }]).map((b) => (
+                      <SelectItem key={b.id} value={b.id} className="text-xs mono">{b.label}{b.available ? "" : " · indispo"}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
               <div className="w-56">
                 <label className="text-[9px] uppercase tracking-wider text-muted-foreground">Bande</label>
                 <Select value={band} onValueChange={setBand} disabled={running}>
@@ -200,7 +215,7 @@ export default function RfDetector() {
                 <Button data-testid="rf-stop-btn" variant="outline" onClick={() => stopM.mutate()}
                   className="h-9 gap-1.5 rounded-sm border-signal-alert text-signal-alert"><Stop size={15} /> Arrêter</Button>
               ) : (
-                <Button data-testid="rf-start-btn" onClick={() => startM.mutate()} disabled={startM.isPending || !installed}
+                <Button data-testid="rf-start-btn" onClick={() => startM.mutate()} disabled={startM.isPending || !deviceAvail}
                   className="h-9 gap-1.5 rounded-sm"><Play size={15} weight="fill" /> Lancer le balayage</Button>
               )}
               {running && (

@@ -829,7 +829,8 @@ async def rf_sweep_start(body: dict = Body(default={})):
             lo_mhz=body.get("lo_mhz"), hi_mhz=body.get("hi_mhz"),
             bin_khz=float(body.get("bin_khz", 10.0)),
             gain=body.get("gain"),
-            peak_db=float(body.get("peak_db", 8.0)))
+            peak_db=float(body.get("peak_db", 8.0)),
+            device=body.get("device", "rtl-sdr"))
     except ValueError as e:
         raise HTTPException(400, str(e))
 
@@ -1076,6 +1077,151 @@ async def gophertrunk_audio(call_id: str):
     except Exception as e:
         raise HTTPException(404, f"Enregistrement indisponible : {str(e)[:120]}")
     return Response(content=content, media_type=ctype)
+
+
+# ---------------- GopherTrunk talkgroup geolocation (live map) ----------------
+@api.get("/gophertrunk/tg-locations")
+async def gophertrunk_tg_locations():
+    from gophertrunk import gophertrunk
+    return {"locations": await gophertrunk.get_tg_locations()}
+
+
+@api.post("/gophertrunk/tg-locations")
+async def gophertrunk_set_tg_location(body: dict = Body(default={})):
+    from gophertrunk import gophertrunk
+    tg = body.get("tg") if body.get("tg") is not None else body.get("talkgroup")
+    if tg is None or body.get("lat") is None or body.get("lon") is None:
+        raise HTTPException(400, "tg, lat et lon requis")
+    try:
+        return {"locations": await gophertrunk.set_tg_location(tg, body["lat"], body["lon"], body.get("label", ""))}
+    except (TypeError, ValueError):
+        raise HTTPException(400, "lat/lon invalides")
+
+
+@api.delete("/gophertrunk/tg-locations/{tg}")
+async def gophertrunk_del_tg_location(tg: str):
+    from gophertrunk import gophertrunk
+    return {"locations": await gophertrunk.delete_tg_location(tg)}
+
+
+# ---------------- SDR backends (wideband: HackRF / USRP / bladeRF …) ----------------
+@api.get("/sdr/backends")
+async def sdr_backends_list():
+    import sdr_backends
+    return sdr_backends.detect_backends()
+
+
+# ---------------- TMSI tools: EAP-SIM/AKA decoder + MSISDN→TMSI mapper ----------------
+@api.post("/tmsi/decode")
+async def tmsi_decode(body: dict = Body(default={})):
+    import eap_tmsi
+    try:
+        return eap_tmsi.decode(body.get("pseudonym", ""), body.get("key", ""),
+                               body.get("key_format", "ascii"))
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@api.post("/tmsi/encode")
+async def tmsi_encode(body: dict = Body(default={})):
+    import eap_tmsi
+    try:
+        ps = eap_tmsi.encode(body.get("imsi", ""), body.get("key", ""),
+                             body.get("key_format", "ascii"),
+                             int(body.get("tag", 0)), int(body.get("key_indicator", 0)))
+        return {"pseudonym": ps}
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@api.get("/tmsi/map/status")
+async def tmsi_map_status():
+    from tmsi_mapper import tmsi_mapper
+    return tmsi_mapper.status()
+
+
+@api.post("/tmsi/map/round/start")
+async def tmsi_map_start(body: dict = Body(default={})):
+    from tmsi_mapper import tmsi_mapper
+    try:
+        return tmsi_mapper.start_round(body.get("note", ""))
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@api.post("/tmsi/map/round/stop")
+async def tmsi_map_stop():
+    from tmsi_mapper import tmsi_mapper
+    try:
+        return tmsi_mapper.stop_round()
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@api.post("/tmsi/map/observe")
+async def tmsi_map_observe(body: dict = Body(default={})):
+    from tmsi_mapper import tmsi_mapper
+    v = body.get("tmsi") if body.get("tmsi") is not None else body.get("value")
+    if not v:
+        raise HTTPException(400, "tmsi requis")
+    for x in (v if isinstance(v, list) else [v]):
+        tmsi_mapper.observe(x)
+    return tmsi_mapper.status()
+
+
+@api.post("/tmsi/map/reset")
+async def tmsi_map_reset():
+    from tmsi_mapper import tmsi_mapper
+    return tmsi_mapper.reset()
+
+
+# ---------------- Counter-surveillance (TSCM: detect hostile scanners) ----------------
+@api.get("/surveillance/status")
+async def surveillance_status():
+    from rf_surveillance import surveillance
+    return await surveillance.status()
+
+
+@api.post("/surveillance/config")
+async def surveillance_config(body: dict = Body(default={})):
+    from rf_surveillance import surveillance
+    try:
+        return await surveillance.set_config(body)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@api.get("/surveillance/detections")
+async def surveillance_detections(limit: int = 300, type: str = None):
+    from rf_surveillance import surveillance
+    return await surveillance.detections(limit=limit, dtype=type)
+
+
+@api.post("/surveillance/start")
+async def surveillance_start():
+    from rf_surveillance import surveillance
+    try:
+        return await surveillance.start()
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@api.post("/surveillance/stop")
+async def surveillance_stop():
+    from rf_surveillance import surveillance
+    return await surveillance.stop()
+
+
+@api.post("/surveillance/ingest")
+async def surveillance_ingest(body: dict = Body(default={})):
+    from rf_surveillance import surveillance
+    return await surveillance.analyze_batch(body.get("signals") or [], ts=body.get("ts"))
+
+
+@api.delete("/surveillance/detections")
+async def surveillance_clear():
+    from rf_surveillance import surveillance
+    return await surveillance.clear()
 
 
 # ---------------- Signed field report (PDF / CSV) --------------------------------
@@ -1381,6 +1527,11 @@ async def resume_realtime_sync():
         await gophertrunk.gophertrunk.resume_on_startup()
     except Exception as e:
         logger.warning("Reprise GopherTrunk impossible: %s", e)
+    try:
+        import rf_surveillance
+        await rf_surveillance.surveillance.resume_on_startup()
+    except Exception as e:
+        logger.warning("Reprise contre-surveillance impossible: %s", e)
 
 
 @app.on_event("shutdown")

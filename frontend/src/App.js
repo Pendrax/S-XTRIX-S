@@ -29,8 +29,10 @@ import AiAssistant from "@/pages/AiAssistant";
 import Kraken from "@/pages/Kraken";
 import SigintMap from "@/pages/SigintMap";
 import GopherTrunk from "@/pages/GopherTrunk";
+import TmsiTools from "@/pages/TmsiTools";
+import Surveillance from "@/pages/Surveillance";
 
-const TITLES = { "/live": "Live Scan", "/spectrum": "Spectre / Fréquences", "/map": "Map & Cells", "/threats": "Détecteur Rogue BTS", "/correlations": "Corrélations / Menaces persistantes", "/timeline": "Rejeu temporel", "/community": "Base communautaire", "/cipher": "Historique du chiffrement", "/paging": "Détecteur de paging", "/multirx": "Multi-Récepteur", "/tetra": "Décodeur TETRA", "/imsi": "IMSI Catcher", "/rf": "Détecteur RF (toute fréquence)", "/station": "Station 24/7", "/ai": "Assistant IA", "/kraken": "Radiogoniométrie KrakenSDR", "/sigint": "SIGINT / RF Map", "/gophertrunk": "GopherTrunk — Radio numérique trunked", "/decode": "Décodage GSM", "/decoder": "Décodeur de fichiers (grgsm_decode)", "/capture": "Capture Wireshark", "/integrity": "Crypto & Intégrité", "/replay": "Session Replay" };
+const TITLES = { "/live": "Live Scan", "/spectrum": "Spectre / Fréquences", "/map": "Map & Cells", "/threats": "Détecteur Rogue BTS", "/correlations": "Corrélations / Menaces persistantes", "/timeline": "Rejeu temporel", "/community": "Base communautaire", "/cipher": "Historique du chiffrement", "/paging": "Détecteur de paging", "/multirx": "Multi-Récepteur", "/tetra": "Décodeur TETRA", "/imsi": "IMSI Catcher", "/rf": "Détecteur RF (toute fréquence)", "/station": "Station 24/7", "/ai": "Assistant IA", "/kraken": "Radiogoniométrie KrakenSDR", "/sigint": "SIGINT / RF Map", "/gophertrunk": "GopherTrunk — Radio numérique trunked", "/tmsi": "TMSI / Identités", "/surveillance": "Contre-surveillance (TSCM)", "/decode": "Décodage GSM", "/decoder": "Décodeur de fichiers (grgsm_decode)", "/capture": "Capture Wireshark", "/integrity": "Crypto & Intégrité", "/replay": "Session Replay" };
 
 function Shell({ title, children }) {
   const location = useLocation();
@@ -81,6 +83,8 @@ function App() {
             <Route path="/kraken" element={<Shell title={TITLES["/kraken"]}><Kraken /></Shell>} />
             <Route path="/sigint" element={<Shell title={TITLES["/sigint"]}><SigintMap /></Shell>} />
             <Route path="/gophertrunk" element={<Shell title={TITLES["/gophertrunk"]}><GopherTrunk /></Shell>} />
+            <Route path="/tmsi" element={<Shell title={TITLES["/tmsi"]}><TmsiTools /></Shell>} />
+            <Route path="/surveillance" element={<Shell title={TITLES["/surveillance"]}><Surveillance /></Shell>} />
             <Route path="/decode" element={<Shell title={TITLES["/decode"]}><Decoder /></Shell>} />
             <Route path="/decoder" element={<Shell title={TITLES["/decoder"]}><FileDecoder /></Shell>} />
             <Route path="/capture" element={<Shell title={TITLES["/capture"]}><Capture /></Shell>} />

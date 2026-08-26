@@ -1,0 +1,24 @@
+{
+  "summary": "v2.9.0 tested end-to-end (backend + frontend). All 5 new feature areas work as spec'd. Backend: 18/18 pytest passed (EAP TMSI encode/decode round-trip, 400 on bad pseudonym/key, TMSI mapper set-intersection converges to ['cccc3333'] over 3 rounds, double-start/no-active 400s, surveillance /ingest returns active_probe + random_scan detections with RF_SCAN_ device fingerprint, /start gated 400 as expected, /config persists, /clear works, sdr/backends lists all 6 devices with 'available' flag and wide_bands incl lte_b8_dl/lte_b3_dl/nr_n78, rf/sweep/status includes backends+device+merged bands, rf/sweep/start hackrf gated 400, GopherTrunk tg-locations CRUD + 400 on missing coords, /api/version==2.9.0). Frontend: sidebar nav-tmsi and nav-surveillance visible; /tmsi page loads with tmsi-decoder + tmsi-mapper, decode of 'AAeCXvecP0xrn2gro3/WAFU' with key 0000000000000000 correctly returned IMSI 208150123456789; mapper round-start reveals tmsi-observe row and reset works; /surveillance loads with surv-status/surv-test-btn/surv-config-btn/surv-clear-btn, Trame test button produced 2 surv-threat-* rows and surv-devices populated, surv-start-btn is disabled as expected (wideband tool absent); /rf shows rf-device select, rf-band, rf-unavailable note and disabled rf-start-btn; /gophertrunk gt-config-btn opens config with gt-loc-manager, saving TG 555 shows gt-loc-del-555 chip, delete removes it. No crashes, no 500s.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "/gophertrunk config", "issues": ["Element with data-testid='gt-loc-list' not present (chips render directly using gt-loc-del-<tg> testids). Non-blocking; the delete testid contract works."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_v290.py", "/app/test_reports/pytest/v290.xml"],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "rf_surveillance.analyze_batch expects signals[].peak_dbm (falls back to rssi with default -99). The problem statement referenced 'power_dbm' — consider also accepting power_dbm as an alias for developer ergonomics/docs consistency."
+  ],
+  "updated_files": ["/app/backend/tests/test_v290.py"],
+  "success_rate": {"backend": "100%", "frontend": "100%"},
+  "test_credentials": "N/A (no auth)",
+  "seed_data_creation": "Test-only TG '555' briefly created and deleted; test surveillance detections cleared via DELETE /api/surveillance/detections during test.",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "v2.9.0 fully green. When testing surveillance ingest, use field name 'peak_dbm' (not 'power_dbm') for signals. Hardware-dependent ops (surveillance /start, rf sweep /start, gophertrunk daemon) intentionally return HTTP 400 / show 'hors ligne' banners in cloud — that is EXPECTED and must be treated as PASS.",
+  "rca of the issue": "N/A — no bugs found."
+}

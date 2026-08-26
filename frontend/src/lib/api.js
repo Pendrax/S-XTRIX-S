@@ -171,4 +171,26 @@ export const api = {
   gophertrunkSystems: () => client.get("/gophertrunk/systems").then((r) => r.data),
   gophertrunkTalkgroups: () => client.get("/gophertrunk/talkgroups").then((r) => r.data),
   gophertrunkAudioUrl: (id) => `${API}/gophertrunk/calls/${encodeURIComponent(id)}/audio`,
+
+  sdrBackends: () => client.get("/sdr/backends").then((r) => r.data),
+
+  tmsiDecode: (payload) => client.post("/tmsi/decode", payload).then((r) => r.data),
+  tmsiEncode: (payload) => client.post("/tmsi/encode", payload).then((r) => r.data),
+  tmsiMapStatus: () => client.get("/tmsi/map/status").then((r) => r.data),
+  tmsiMapStart: (note) => client.post("/tmsi/map/round/start", { note }).then((r) => r.data),
+  tmsiMapStop: () => client.post("/tmsi/map/round/stop").then((r) => r.data),
+  tmsiMapObserve: (tmsi) => client.post("/tmsi/map/observe", { tmsi }).then((r) => r.data),
+  tmsiMapReset: () => client.post("/tmsi/map/reset").then((r) => r.data),
+
+  surveillanceStatus: () => client.get("/surveillance/status").then((r) => r.data),
+  surveillanceConfig: (payload) => client.post("/surveillance/config", payload).then((r) => r.data),
+  surveillanceDetections: (params = {}) => client.get("/surveillance/detections", { params }).then((r) => r.data),
+  surveillanceStart: () => client.post("/surveillance/start").then((r) => r.data),
+  surveillanceStop: () => client.post("/surveillance/stop").then((r) => r.data),
+  surveillanceIngest: (payload) => client.post("/surveillance/ingest", payload).then((r) => r.data),
+  surveillanceClear: () => client.delete("/surveillance/detections").then((r) => r.data),
+
+  gophertrunkTgLocations: () => client.get("/gophertrunk/tg-locations").then((r) => r.data),
+  gophertrunkSetTgLocation: (payload) => client.post("/gophertrunk/tg-locations", payload).then((r) => r.data),
+  gophertrunkDelTgLocation: (tg) => client.delete(`/gophertrunk/tg-locations/${encodeURIComponent(tg)}`).then((r) => r.data),
 };
