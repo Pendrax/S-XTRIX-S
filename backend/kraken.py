@@ -201,8 +201,21 @@ class KrakenManager:
                 res.append(perp)
             rms = (sum(r * r for r in res) / len(res)) ** 0.5
             flat, flon = to_ll(px, py)
+            # covariance ellipse: C = s² · A⁻¹ (tightens as bearings/geometry grow)
+            s2 = (sum(r * r for r in res) / max(1, len(res) - 2))
+            inv11, inv12, inv22 = a22 / det, -a12 / det, a11 / det
+            cxx, cxy, cyy = s2 * inv11, s2 * inv12, s2 * inv22
+            tr = (cxx + cyy) / 2.0
+            dsc = math.sqrt(max(0.0, ((cxx - cyy) / 2.0) ** 2 + cxy * cxy))
+            lam1, lam2 = tr + dsc, max(0.0, tr - dsc)
+            k = 2.0                                    # ~2σ display ellipse
+            a_m = k * math.sqrt(max(0.0, lam1))
+            b_m = k * math.sqrt(max(0.0, lam2))
+            ang = math.degrees(0.5 * math.atan2(2 * cxy, cxx - cyy))
             tri = {"lat": round(flat, 6), "lon": round(flon, 6),
-                   "error_m": round(rms, 1), "n": len(bs)}
+                   "error_m": round(rms, 1), "n": len(bs),
+                   "ellipse": {"a_m": round(min(a_m, 5000), 1), "b_m": round(min(b_m, 5000), 1),
+                               "angle_deg": round(ang, 1)}}
 
         # --- trilateration by RSSI correlation: power-weighted centroid ---
         wsum = sx = sy = 0.0
@@ -215,9 +228,16 @@ class KrakenManager:
             tlat, tlon = to_ll(sx / wsum, sy / wsum)
             tril = {"lat": round(tlat, 6), "lon": round(tlon, 6), "n": len(bs)}
 
+        # --- receiver GPS track (path traced as the KrakenSDR moves) ---
+        path = []
+        for b in bs:
+            p = [round(b["lat"], 6), round(b["lon"], 6)]
+            if not path or path[-1] != p:
+                path.append(p)
+
         return {"available": tri is not None, "triangulation": tri,
                 "trilateration": tril, "bearings": len(bs),
-                "distinct_positions": len(distinct)}
+                "distinct_positions": len(distinct), "path": path}
 
     def bearings(self, limit=300):
         return {"bearings": self._recent(limit), "count": len(self._bearings)}

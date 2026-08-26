@@ -156,4 +156,19 @@ export const api = {
   xtrixAutosyncStatus: (id) => client.get("/xtrix/autosync", { params: { session_id: id } }).then((r) => r.data),
   xtrixRealtimeStatus: () => client.get("/xtrix/realtime").then((r) => r.data),
   xtrixRealtime: (payload) => client.post("/xtrix/realtime", payload).then((r) => r.data),
+
+  sigintDetections: (params = {}) => client.get("/sigint/detections", { params }).then((r) => r.data),
+  sigintPlugins: () => client.get("/sigint/plugins").then((r) => r.data),
+  sigintScan: (payload) => client.post("/sigint/scan", payload).then((r) => r.data),
+  sigintTriangulate: (payload) => client.post("/sigint/triangulate", payload).then((r) => r.data),
+  sigintClear: () => client.delete("/sigint/detections").then((r) => r.data),
+
+  gophertrunkStatus: () => client.get("/gophertrunk/status").then((r) => r.data),
+  gophertrunkConfig: (payload) => client.post("/gophertrunk/config", payload).then((r) => r.data),
+  gophertrunkStart: () => client.post("/gophertrunk/start").then((r) => r.data),
+  gophertrunkStop: () => client.post("/gophertrunk/stop").then((r) => r.data),
+  gophertrunkCalls: (limit = 100) => client.get("/gophertrunk/calls", { params: { limit } }).then((r) => r.data),
+  gophertrunkSystems: () => client.get("/gophertrunk/systems").then((r) => r.data),
+  gophertrunkTalkgroups: () => client.get("/gophertrunk/talkgroups").then((r) => r.data),
+  gophertrunkAudioUrl: (id) => `${API}/gophertrunk/calls/${encodeURIComponent(id)}/audio`,
 };

@@ -3,7 +3,7 @@ import { NavLink } from "react-router-dom";
 import {
   Waveform, MapTrifold, ClockCounterClockwise, Broadcast, Binary, ShareNetwork,
   WaveTriangle, Fingerprint, WarningOctagon, Path, FilmSlate, Globe, FileAudio,
-  LockKeyOpen, Stack, Bell, Radio, Detective, WaveSine, Heartbeat, Brain, SidebarSimple, Compass,
+  LockKeyOpen, Stack, Bell, Radio, Detective, WaveSine, Heartbeat, Brain, SidebarSimple, Compass, Crosshair,
 } from "@phosphor-icons/react";
 
 const GROUPS = [
@@ -31,6 +31,7 @@ const GROUPS = [
     items: [
       { to: "/map", label: "Map & Cells", icon: MapTrifold, testid: "nav-map" },
       { to: "/kraken", label: "Radiogoniométrie", icon: Compass, testid: "nav-kraken" },
+      { to: "/sigint", label: "SIGINT / RF Map", icon: Crosshair, testid: "nav-sigint" },
       { to: "/spectrum", label: "Spectre / Fréquences", icon: WaveTriangle, testid: "nav-spectrum" },
       { to: "/timeline", label: "Rejeu temporel", icon: FilmSlate, testid: "nav-timeline" },
       { to: "/community", label: "Base communautaire", icon: Globe, testid: "nav-community" },
@@ -42,6 +43,7 @@ const GROUPS = [
       { to: "/rf", label: "Détecteur RF", icon: WaveSine, testid: "nav-rf" },
       { to: "/decode", label: "Décodage GSM", icon: Binary, testid: "nav-decode" },
       { to: "/tetra", label: "Décodeur TETRA", icon: Radio, testid: "nav-tetra" },
+      { to: "/gophertrunk", label: "GopherTrunk", icon: Broadcast, testid: "nav-gophertrunk" },
       { to: "/decoder", label: "Décodeur de fichiers", icon: FileAudio, testid: "nav-decoder" },
     ],
   },

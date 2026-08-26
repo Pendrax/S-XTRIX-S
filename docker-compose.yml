@@ -33,6 +33,9 @@ services:
       # via ./install-tetra.sh (optionnel ; le module reste inactif s'il est absent).
       TETRA_KIT_DIR: "/opt/tetra-kit"
       TETRA_DEFAULT_FREQ: "936.4"
+      # Scanner radio numérique trunked GopherTrunk — binaire installé dans le
+      # volume gophertrunk via ./install-gophertrunk.sh (optionnel).
+      GOPHERTRUNK_DIR: "/opt/gophertrunk"
     ports:
       - "8001:8001"
     # Accès à la clé RTL-SDR branchée en USB sur l'hôte
@@ -47,6 +50,8 @@ services:
       - ./captures:/app/captures
       # Décodeur TETRA compilé par ./install-tetra.sh — persiste entre les rebuilds.
       - tetra-kit:/opt/tetra-kit
+      # Binaire GopherTrunk installé par ./install-gophertrunk.sh — persiste.
+      - gophertrunk:/opt/gophertrunk
 
   frontend:
     build:
@@ -62,3 +67,4 @@ services:
 volumes:
   mongo-data:
   tetra-kit:
+  gophertrunk:

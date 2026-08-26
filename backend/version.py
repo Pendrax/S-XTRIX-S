@@ -4,8 +4,8 @@ Bump APP_VERSION whenever a user-visible feature lands, and keep
 frontend/src/lib/version.js in sync: the UI compares both and warns when a
 Docker image was not rebuilt (the React bundle is baked at image build time).
 """
-APP_VERSION = "2.7.0"
-BUILD_DATE = "2026-06-27"
+APP_VERSION = "2.8.0"
+BUILD_DATE = "2026-06-28"
 
 FEATURES = [
     "rapport de terrain signé PDF/CSV (chaîne de custody SHA-256 + HMAC)",
@@ -37,4 +37,8 @@ FEATURES = [
     "navigation groupée repliable + en-têtes uniformes + transitions fluides",
     "radiogoniométrie KrakenSDR (relèvements DoA → triangulation + trilatération RSSI → source sur carte)",
     "station : journal d'événements persistant (A5/0 noté) + surveillance rtl_433 continue",
+    "module SIGINT / RF Map : détections multi-protocoles (GSM/WiFi/BLE/PMR-446), flag Karma/Pineapple/Rogue, triangulation RSSI d'un émetteur sur carte",
+    "carte KrakenSDR : ellipse d'incertitude réelle (matrice de covariance) + piste GPS du récepteur tracée",
+    "auto-goniométrie IA : radiogoniométrie KrakenSDR déclenchée automatiquement sur Rogue BTS confirmée + alerte position estimée",
+    "pont GopherTrunk : scanner radio numérique trunked (P25/DMR/TETRA/NXDN/Motorola/EDACS/LTR) — démon Go headless + journal d'appels + voix décodées",
 ]

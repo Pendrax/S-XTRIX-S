@@ -19,7 +19,7 @@ from db import db
 
 DEFAULT = {"base_url": "http://localhost:11434", "model": "mistral", "auto_defense": False}
 
-SAFE_AUTO = {"enable_station", "send_webhook_alert", "flag_cell_rogue"}
+SAFE_AUTO = {"enable_station", "send_webhook_alert", "flag_cell_rogue", "start_goniometry"}
 KNOWN_ACTIONS = SAFE_AUTO | {"start_sdcch_capture", "generate_report"}
 
 SYSTEM_PROMPT = (
@@ -37,6 +37,7 @@ SYSTEM_PROMPT = (
     "enable_station (activer les alertes 24/7), "
     "send_webhook_alert (params.message), "
     "flag_cell_rogue (params.cell_key), "
+    "start_goniometry (params.cell_key — lance la radiogoniométrie KrakenSDR pour localiser une Rogue BTS confirmée et alerte avec la position estimée), "
     "start_sdcch_capture (params.arfcn — nécessite le matériel), "
     "generate_report. N'invente pas d'autres types. Si aucune action n'est nécessaire, "
     "n'ajoute pas de bloc json."
@@ -190,6 +191,44 @@ async def analyze(session_id):
 
 
 # --------------------------- defensive actions ---------------------------
+async def _start_goniometry(params, session_id=None):
+    """Enable KrakenSDR acquisition and alert with the estimated source position.
+
+    Triggered manually (button) or automatically when a Rogue BTS is confirmed
+    (flag_cell_rogue while auto_defense is on).
+    """
+    import kraken
+    import station
+    ck = params.get("cell_key")
+    try:
+        await kraken.kraken.set_config({"enabled": True})
+    except Exception:
+        pass
+    fix = {}
+    try:
+        fix = kraken.kraken.compute_fix()
+    except Exception:
+        pass
+    tri = (fix or {}).get("triangulation")
+    if tri:
+        msg = (f"Radiogoniométrie KrakenSDR : source estimée {tri['lat']:.5f}, "
+               f"{tri['lon']:.5f} (±{tri.get('error_m', '?')} m)"
+               + (f" — Rogue BTS {ck}" if ck else ""))
+        data = {"lat": tri["lat"], "lon": tri["lon"], "error_m": tri.get("error_m"), "cell_key": ck}
+    else:
+        reason = (fix or {}).get("reason") or "en attente de relèvements DoA"
+        msg = ("Radiogoniométrie KrakenSDR activée" + (f" sur Rogue BTS {ck}" if ck else "")
+               + f" — {reason}")
+        data = {"cell_key": ck, "reason": reason}
+    webhook = {"ok": False}
+    try:
+        webhook = await station.station._dispatch("goniometry", "critical", msg, data)
+    except Exception:
+        pass
+    return {"action_type": "start_goniometry", "ok": True, "result": msg,
+            "fix": tri, "webhook": webhook}
+
+
 async def execute_action(action: dict, session_id=None):
     t = action.get("action_type") or action.get("type")
     params = action.get("params") or {}
@@ -212,7 +251,14 @@ async def execute_action(action: dict, session_id=None):
         await db.manual_flags.update_one({"cell_key": ck},
             {"$set": {"cell_key": ck, "session_id": session_id, "source": "ai",
                       "note": action.get("description", "")}}, upsert=True)
-        return {"action_type": t, "ok": True, "result": f"Cellule {ck} marquée Rogue."}
+        res = {"action_type": t, "ok": True, "result": f"Cellule {ck} marquée Rogue."}
+        cfg = await _load()
+        if cfg.get("auto_defense"):
+            res["goniometry"] = await _start_goniometry({"cell_key": ck}, session_id)
+            res["result"] += " Radiogoniométrie KrakenSDR déclenchée."
+        return res
+    if t == "start_goniometry":
+        return await _start_goniometry(params, session_id)
     if t == "start_sdcch_capture":
         return {"action_type": t, "ok": False, "gated": True,
                 "result": f"Matériel requis : lancez grgsm_livemon + SDCCH sur l'ARFCN "

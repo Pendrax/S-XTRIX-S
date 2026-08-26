@@ -965,6 +965,119 @@ async def kraken_clear():
     return await kraken.kraken.clear()
 
 
+# ---------------- SIGINT / RF Map (multi-protocol detections + RSSI triangulation) ----------------
+@api.get("/sigint/detections")
+async def sigint_detections(limit: int = 500, protocol: str = None, session_id: str = None):
+    from sigint_scan import sigint
+    return await sigint.detections(limit=limit, protocol=protocol, session_id=session_id)
+
+
+@api.get("/sigint/plugins")
+async def sigint_plugins():
+    from sigint_scan import sigint
+    return sigint.plugin_list()
+
+
+@api.post("/sigint/ingest")
+async def sigint_ingest(body: dict = Body(default={})):
+    from sigint_scan import sigint
+    det = body.get("detection") or body
+    rec = await sigint.ingest(det, body.get("session_id"))
+    return {"accepted": rec is not None, "detection": rec}
+
+
+@api.post("/sigint/scan")
+async def sigint_scan_run(body: dict = Body(default={})):
+    from sigint_scan import sigint
+    plugin = body.get("plugin")
+    if not plugin:
+        raise HTTPException(400, "plugin requis")
+    try:
+        return await sigint.scan(plugin, body.get("params") or {}, body.get("session_id"))
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@api.post("/sigint/triangulate")
+async def sigint_triangulate(body: dict = Body(default={})):
+    from sigint_scan import sigint
+    proto = body.get("protocol")
+    key = body.get("key")
+    if not proto or not key:
+        raise HTTPException(400, "protocol et key requis")
+    return await sigint.triangulate(proto, key, body.get("session_id"),
+                                    p0=float(body.get("p0", -40.0)),
+                                    n_exp=float(body.get("n_exp", 2.5)))
+
+
+@api.delete("/sigint/detections")
+async def sigint_clear():
+    from sigint_scan import sigint
+    return await sigint.clear()
+
+
+# ---------------- GopherTrunk (digital trunked-radio scanner bridge) ----------------
+@api.get("/gophertrunk/status")
+async def gophertrunk_status():
+    from gophertrunk import gophertrunk
+    return await gophertrunk.status()
+
+
+@api.post("/gophertrunk/config")
+async def gophertrunk_config(body: dict = Body(default={})):
+    from gophertrunk import gophertrunk
+    try:
+        return await gophertrunk.set_config(body)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@api.post("/gophertrunk/start")
+async def gophertrunk_start():
+    from gophertrunk import gophertrunk
+    try:
+        return await gophertrunk.start()
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@api.post("/gophertrunk/stop")
+async def gophertrunk_stop():
+    from gophertrunk import gophertrunk
+    return await gophertrunk.stop()
+
+
+@api.get("/gophertrunk/calls")
+async def gophertrunk_calls(limit: int = 100):
+    from gophertrunk import gophertrunk
+    try:
+        return await gophertrunk.calls(limit)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@api.get("/gophertrunk/systems")
+async def gophertrunk_systems():
+    from gophertrunk import gophertrunk
+    return await gophertrunk.systems()
+
+
+@api.get("/gophertrunk/talkgroups")
+async def gophertrunk_talkgroups():
+    from gophertrunk import gophertrunk
+    return await gophertrunk.talkgroups()
+
+
+@api.get("/gophertrunk/calls/{call_id}/audio")
+async def gophertrunk_audio(call_id: str):
+    from gophertrunk import gophertrunk
+    try:
+        content, ctype = await gophertrunk.recording(call_id)
+    except Exception as e:
+        raise HTTPException(404, f"Enregistrement indisponible : {str(e)[:120]}")
+    return Response(content=content, media_type=ctype)
+
+
 # ---------------- Signed field report (PDF / CSV) --------------------------------
 @api.get("/sessions/{session_id}/report")
 async def session_report(session_id: str, format: str = "pdf"):
@@ -1263,6 +1376,11 @@ async def resume_realtime_sync():
             kraken.kraken._ensure_poll()
     except Exception as e:
         logger.warning("Reprise KrakenSDR impossible: %s", e)
+    try:
+        import gophertrunk
+        await gophertrunk.gophertrunk.resume_on_startup()
+    except Exception as e:
+        logger.warning("Reprise GopherTrunk impossible: %s", e)
 
 
 @app.on_event("shutdown")

@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { MapContainer, TileLayer, CircleMarker, Marker, Polyline, Circle, Popup, useMap } from "react-leaflet";
+import { MapContainer, TileLayer, CircleMarker, Marker, Polyline, Polygon, Circle, Popup, useMap } from "react-leaflet";
 import L from "leaflet";
 import { api } from "@/lib/api";
 import { Input } from "@/components/ui/input";
@@ -18,6 +18,23 @@ function rayEnd(lat, lon, azDeg, dist = 3000) {
   const dlat = (dist * Math.cos(ar)) / 111320;
   const dlon = (dist * Math.sin(ar)) / (111320 * Math.cos((lat * Math.PI) / 180));
   return [lat + dlat, lon + dlon];
+}
+
+// covariance error ellipse → lat/lon polygon. angleDeg = major-axis orientation
+// from east (x) toward north (y), matching kraken.py compute_fix.
+function ellipsePoly(lat, lon, aM, bM, angleDeg, steps = 48) {
+  const th = (angleDeg * Math.PI) / 180;
+  const cosT = Math.cos(th), sinT = Math.sin(th);
+  const mlat = 111320, mlon = 111320 * Math.cos((lat * Math.PI) / 180);
+  const pts = [];
+  for (let i = 0; i < steps; i++) {
+    const t = (2 * Math.PI * i) / steps;
+    const x = aM * Math.cos(t), y = bM * Math.sin(t);   // metres in ellipse frame
+    const xr = x * cosT - y * sinT;                     // east
+    const yr = x * sinT + y * cosT;                     // north
+    pts.push([lat + yr / mlat, lon + xr / mlon]);
+  }
+  return pts;
 }
 
 function Recenter({ center }) {
@@ -38,13 +55,18 @@ function KrakenMap({ bearings, fix }) {
   }, [bearings]);
   const tri = fix?.triangulation;
   const tril = fix?.trilateration;
+  const path = fix?.path || [];
   const center = tri ? [tri.lat, tri.lon] : (rxPoints[0] || [48.8566, 2.3522]);
 
   return (
-    <MapContainer center={center} zoom={14} minZoom={3} maxZoom={19} className="h-full w-full" data-testid="kraken-map">
+    <MapContainer center={center} zoom={14} minZoom={3} maxZoom={19} className="h-full w-full">
       <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" attribution="&copy; OpenStreetMap" className="dark-tiles" maxZoom={19} keepBuffer={4} />
       <AutoSize />
       <Recenter center={tri ? [tri.lat, tri.lon] : null} />
+
+      {path.length >= 2 && (
+        <Polyline positions={path} pathOptions={{ color: "#3B82F6", weight: 2, opacity: 0.85, dashArray: "6 5" }} />
+      )}
 
       {bearings.map((b) => {
         const end = rayEnd(b.lat, b.lon, b.azimuth);
@@ -69,10 +91,13 @@ function KrakenMap({ bearings, fix }) {
 
       {tri && (
         <>
-          {tri.error_m > 0 && <Circle center={[tri.lat, tri.lon]} radius={Math.min(tri.error_m, 500)}
-            pathOptions={{ color: "#EF4444", fillColor: "#EF4444", fillOpacity: 0.08, weight: 1 }} />}
+          {tri.ellipse ? (
+            <Polygon positions={ellipsePoly(tri.lat, tri.lon, tri.ellipse.a_m, tri.ellipse.b_m, tri.ellipse.angle_deg)}
+              pathOptions={{ color: "#EF4444", fillColor: "#EF4444", fillOpacity: 0.1, weight: 1.5, dashArray: "5 4" }} />
+          ) : (tri.error_m > 0 && <Circle center={[tri.lat, tri.lon]} radius={Math.min(tri.error_m, 500)}
+            pathOptions={{ color: "#EF4444", fillColor: "#EF4444", fillOpacity: 0.08, weight: 1 }} />)}
           <Marker position={[tri.lat, tri.lon]} icon={srcIcon}>
-            <Popup><div className="mono text-xs"><b style={{ color: "#EF4444" }}>Source estimée (triangulation)</b><br />{tri.lat.toFixed(6)}, {tri.lon.toFixed(6)}<br />±{tri.error_m} m · {tri.n} relèvements</div></Popup>
+            <Popup><div className="mono text-xs"><b style={{ color: "#EF4444" }}>Source estimée (triangulation)</b><br />{tri.lat.toFixed(6)}, {tri.lon.toFixed(6)}<br />±{tri.error_m} m · {tri.n} relèvements{tri.ellipse ? <><br />Ellipse ~{tri.ellipse.a_m}×{tri.ellipse.b_m} m</> : null}</div></Popup>
           </Marker>
         </>
       )}
@@ -149,7 +174,7 @@ export default function Kraken() {
 
       <div className="flex-1 flex min-h-0">
         {/* Map */}
-        <div className="flex-1 min-w-0 relative">
+        <div className="flex-1 min-w-0 relative" data-testid="kraken-map">
           <KrakenMap bearings={bearings} fix={fix} />
           {!installed && (
             <div className="absolute top-3 left-3 z-[500] bg-surface/90 border border-signal-alert/40 rounded-sm px-3 py-2 text-[11px] max-w-sm" data-testid="kraken-unavailable">
@@ -168,6 +193,7 @@ export default function Kraken() {
                 <div className="flex items-center gap-1.5 text-signal-alert text-xs font-semibold"><Crosshair size={13} /> Triangulation</div>
                 <div className="mono text-sm text-foreground mt-1">{tri.lat.toFixed(6)}, {tri.lon.toFixed(6)}</div>
                 <div className="mono text-[10px] text-muted-foreground mt-0.5">±{tri.error_m} m · {tri.n} relèvements · {fix.distinct_positions} position(s)</div>
+                {tri.ellipse && <div className="mono text-[10px] text-muted-foreground">Ellipse d'incertitude ~{tri.ellipse.a_m}×{tri.ellipse.b_m} m @ {tri.ellipse.angle_deg}°</div>}
                 <a data-testid="kraken-osm-link" href={`https://www.openstreetmap.org/?mlat=${tri.lat}&mlon=${tri.lon}#map=17/${tri.lat}/${tri.lon}`} target="_blank" rel="noreferrer" className="text-[10px] text-primary underline mt-1 inline-block">Ouvrir dans OpenStreetMap</a>
               </div>
             ) : (
@@ -178,6 +204,11 @@ export default function Kraken() {
             {fix.trilateration && (
               <div className="border border-signal-warning/30 rounded-sm p-2 text-[10px] mono">
                 <span className="text-signal-warning">Trilatération (RSSI)</span> · {fix.trilateration.lat.toFixed(5)}, {fix.trilateration.lon.toFixed(5)}
+              </div>
+            )}
+            {(fix.path?.length || 0) >= 2 && (
+              <div className="text-[10px] mono text-muted-foreground flex items-center gap-1.5" data-testid="kraken-path">
+                <span className="inline-block w-4 border-t-2 border-dashed" style={{ borderColor: "#3B82F6" }} /> Piste GPS récepteur · {fix.path.length} points
               </div>
             )}
           </div>

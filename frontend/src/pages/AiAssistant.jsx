@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { EmptyState } from "@/components/EmptyState";
-import { Brain, PaperPlaneRight, Sparkle, ShieldCheck, Gear, Cpu, WarningCircle, Lightning, CheckCircle, XCircle } from "@phosphor-icons/react";
+import { Brain, PaperPlaneRight, Sparkle, ShieldCheck, Gear, Cpu, WarningCircle, Lightning, CheckCircle, XCircle, Crosshair } from "@phosphor-icons/react";
 import { toast } from "sonner";
 
 const SEV = { critical: "text-signal-alert border-signal-alert/40 bg-signal-alert/10", warning: "text-signal-warning border-signal-warning/40 bg-signal-warning/10", info: "text-signal-active border-signal-active/40 bg-signal-active/10" };
@@ -86,6 +86,11 @@ export default function AiAssistant() {
     mutationFn: (a) => api.aiAction({ action: a, session_id: activeId }),
     onSuccess: (r, a) => { setActionResults((p) => ({ ...p, [a.action_type]: r })); r.ok ? toast.success(r.result) : toast.warning(typeof r.result === "string" ? r.result : "Action non exécutée"); },
   });
+  const gonioM = useMutation({
+    mutationFn: () => api.aiAction({ action: { action_type: "start_goniometry", title: "Radiogoniométrie manuelle", description: "Localisation KrakenSDR déclenchée manuellement" }, session_id: activeId }),
+    onSuccess: (r) => { toast.success(r.result || "Goniométrie déclenchée"); setMessages((m) => [...m, { role: "system", content: r.result || "Radiogoniométrie KrakenSDR déclenchée" }]); },
+    onError: (e) => toast.error(e?.response?.data?.detail || "Goniométrie impossible"),
+  });
 
   const send = () => {
     const text = input.trim();
@@ -112,6 +117,8 @@ export default function AiAssistant() {
         </span>
         {autoDef && <span className="text-[10px] mono px-1.5 py-0.5 rounded-sm border border-signal-alert/40 text-signal-alert flex items-center gap-1"><Lightning size={11} weight="fill" /> Défense auto</span>}
         <div className="ml-auto flex items-center gap-2">
+          <Button data-testid="ai-goniometry" size="sm" variant="outline" onClick={() => gonioM.mutate()} disabled={gonioM.isPending}
+            className="h-7 gap-1.5 rounded-sm text-[11px]"><Crosshair size={13} /> Goniométrie</Button>
           <Button data-testid="ai-analyze" size="sm" variant="outline" onClick={() => analyzeM.mutate()} disabled={busy || !installed}
             className="h-7 gap-1.5 rounded-sm text-[11px]"><Sparkle size={13} /> Analyser la session</Button>
           <button data-testid="ai-config-btn" onClick={() => setShowCfg((v) => !v)}
@@ -251,6 +258,7 @@ function ContextPanel({ st }) {
               <li>· Q&R sur la session (cellules, A5/0, IMSI, paging)</li>
               <li>· Synthèse de rapport de terrain</li>
               <li>· Décisions de protection (Station, alerte webhook, flag Rogue)</li>
+              <li>· Auto-goniométrie KrakenSDR sur Rogue BTS confirmée (position estimée)</li>
             </ul>
           </div>
         </div>

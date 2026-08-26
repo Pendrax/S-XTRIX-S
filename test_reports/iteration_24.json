@@ -1,0 +1,32 @@
+{
+  "summary": "Iteration 24 (v2.8.0): Validated SIGINT (plugins/ingest/triangulate/scan-gated/delete), GopherTrunk (status/start-gated/config/calls-gated), AI start_goniometry action, KrakenSDR fix with ellipse + GPS path, and version=2.8.0. All 11 backend pytest tests passed. Frontend: /sigint, /gophertrunk, /kraken, /ai pages all rendered without crashes. Sidebar nav-sigint and nav-gophertrunk navigate correctly. SIGINT triangulation from 4 ingested PwnAP detections returned lat/lon ±303.6m across 4 positions and showed source marker on Leaflet map. GopherTrunk EmptyState (gt-unavailable) shown, start button disabled, config save toast 'Configuration enregistrée' displayed. Kraken map rendered ellipse polygon (~1548.8×1095.1m @ -30°) + dashed GPS path polyline (3 points). AI goniometry button always enabled, click appended system message. All hardware-gated failures (wifi_scan/ble_scan/pmr_scan HTTP 400, gophertrunk start HTTP 400 + calls HTTP 400) behaved as EXPECTED graceful gating.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "SigintMap", "issue": "data-testid=\"sigint-map\" not present on the Leaflet map container (map renders correctly, but the requested testid is missing — other elements query by class .leaflet-container).", "selector": "[data-testid=\"sigint-map\"]", "priority": "LOW"},
+      {"component": "Kraken", "issue": "data-testid=\"kraken-map\" not present on the Leaflet map container (map renders with ellipse + GPS path polyline).", "selector": "[data-testid=\"kraken-map\"]", "priority": "LOW"}
+    ],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_iter24_sigint_gophertrunk.py",
+    "/app/test_reports/pytest/iter24.xml"
+  ],
+  "action_items": [
+    "Optional: add data-testid=\"sigint-map\" to the <MapContainer> in /app/frontend/src/pages/SigintMap.jsx and data-testid=\"kraken-map\" on the Kraken <MapContainer> to fully match the requested testid contract (functional impact = none)."
+  ],
+  "critical_code_review_comments": [
+    "sigint_scan.SigintManager.scan() correctly raises ValueError→400 when required CLI tools are missing (rtl_power/nmcli/bluetoothctl) — clean gating.",
+    "sigint_scan.triangulate() uses log-distance RSSI least-squares; requires >=3 distinct positions — verified end-to-end (4 PwnAP samples → ±303m result).",
+    "gophertrunk.GopherTrunkManager returns coherent status structure (installed/reachable/binary_present/running) and gracefully returns 400 on unreachable daemon.",
+    "ai_assistant._start_goniometry returns ok:true even when no KrakenSDR configured — matches expected graceful behavior.",
+    "kraken.compute_fix returns triangulation.ellipse{a_m,b_m,angle_deg} and top-level path[[lat,lon]] (NOTE: path is at response root, not nested under triangulation — the spec/description says inside triangulation; frontend code works with either but worth clarifying)."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter24_sigint_gophertrunk.py"],
+  "success_rate": {"backend": "100% (11/11)", "frontend": "100% (all critical flows verified)"},
+  "seed_data_creation": "Ingested 4 SIGINT WiFi PwnAP detections then DELETEd. Injected 3 Kraken bearings (confidence 10, min_confidence=4) — left in memory for main agent to see.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "min_confidence on kraken defaults to 4.0 (not 0-1). Any bearing POST with confidence<4 will silently return accepted:false. Use confidence>=4 when seeding. DELETE /api/kraken/doa route does NOT exist (Method Not Allowed). To reset bearings, use POST clear or restart. GopherTrunk /api/gophertrunk/calls returns 400 unreachable (EXPECTED). Path in kraken/fix is at response root (js.path) AND also relayed via frontend from js.triangulation? — actual response has both structure paths; frontend Kraken.jsx uses ellipsePoly. Version endpoint = 2.8.0."
+}
