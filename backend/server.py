@@ -33,8 +33,6 @@ from gsm_decoder import arfcn_band, arfcn_freq_dl
 import integrity as crypto
 import threat as threatmod
 import xtrix
-import jwt as _jwt
-import auth as authmod
 
 logging.basicConfig(level=logging.INFO,
                     format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
@@ -704,21 +702,19 @@ async def cipher_timeline_clear(session_id: str = None):
 
 # ---------------- Signed field report (PDF / CSV) --------------------------------
 @api.get("/sessions/{session_id}/report")
-async def session_report(session_id: str, request: Request, format: str = "pdf"):
+async def session_report(session_id: str, format: str = "pdf"):
     import report
     try:
         data = await report.gather(session_id)
     except ValueError as e:
         raise HTTPException(404, str(e))
-    actor = getattr(request.state, "user", None) or {}
+    actor = {"email": "poste local", "role": "opérateur"}
     if format == "csv":
         content, filename, sha, sig = report.build_csv(data, actor)
         media = "text/csv; charset=utf-8"
     else:
         content, filename, sha, sig = report.build_pdf(data, actor)
         media = "application/pdf"
-    await authmod.audit(request, "report.export",
-                        {"session_id": session_id, "format": format, "sha256": sha})
     return Response(content=content, media_type=media, headers={
         "Content-Disposition": f'attachment; filename="{filename}"',
         "X-Report-SHA256": sha, "X-Report-Signature": sig,
@@ -972,46 +968,6 @@ async def compare(session_a: str, session_b: str):
 
 
 app.include_router(api)
-app.include_router(authmod.router)
-
-_PUBLIC_ENDPOINTS = {("POST", "/api/auth/login"), ("GET", "/api/version")}
-
-
-@app.middleware("http")
-async def auth_and_audit(request, call_next):
-    """Enforce authentication + RBAC on every /api route, and keep an append-only
-    audit trail of all mutating calls. Registered before CORS so CORS stays the
-    outermost middleware and 401/403 responses still carry CORS headers."""
-    path = request.url.path
-    if not path.startswith("/api") or request.method == "OPTIONS":
-        return await call_next(request)
-    if (request.method, path) in _PUBLIC_ENDPOINTS:
-        return await call_next(request)
-    token = authmod.token_from_request(request)
-    if not token:
-        return JSONResponse({"detail": "Non authentifié"}, status_code=401)
-    try:
-        user = await authmod.resolve_user(token)
-    except _jwt.ExpiredSignatureError:
-        return JSONResponse({"detail": "Session expirée — reconnectez-vous"}, status_code=401)
-    except Exception:
-        return JSONResponse({"detail": "Jeton invalide"}, status_code=401)
-    request.state.user = {k: user.get(k) for k in ("id", "email", "role", "name")}
-    mutating = request.method in ("POST", "PUT", "PATCH", "DELETE")
-    if mutating and user["role"] == "viewer" and path not in (
-            "/api/auth/logout", "/api/auth/change-password"):
-        await authmod.audit(request, "api.forbidden",
-                            {"method": request.method, "path": path}, status="fail")
-        return JSONResponse({"detail": "Lecture seule — rôle « viewer »"}, status_code=403)
-    response = await call_next(request)
-    if mutating and not path.startswith("/api/auth/"):
-        await authmod.audit(request, "api.mutate",
-                            {"method": request.method, "path": path,
-                             "status": response.status_code},
-                            status="ok" if response.status_code < 400 else "fail")
-    return response
-
-
 app.add_middleware(
     CORSMiddleware, allow_credentials=False,
     allow_origins=os.environ.get('CORS_ORIGINS', '*').split(','),
@@ -1022,13 +978,6 @@ app.add_middleware(
 
 @app.on_event("startup")
 async def resume_realtime_sync():
-    try:
-        await authmod.ensure_indexes()
-        seeded = await authmod.seed_admin()
-        logger.info("Auth prête — admin %s (%s)", seeded["email"],
-                    "créé" if seeded["created"] else "existant")
-    except Exception as e:
-        logger.warning("Initialisation auth impossible: %s", e)
     try:
         await xtrix.resume_on_startup()
     except Exception as e:
