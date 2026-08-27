@@ -168,6 +168,7 @@ class TrackManager:
         self._cfg = dict(DEFAULT_CFG)
         self._zone_state = {}
         self._pred_fired = set()
+        self._gonio_fired = set()
         self._watch_task = None
         self._loaded = False
         self._last_refresh = None
@@ -192,12 +193,12 @@ class TrackManager:
         self._ensure_watcher()
 
     def _ensure_watcher(self):
-        """24/7 background loop: keeps evaluating predictions while there is at
-        least one locked track and one zone, so the predictive alarm fires even
-        when the tracker page is not open."""
+        """24/7 background loop: keeps evaluating predictions and auto-goniometry
+        while at least one track is locked (zones optional), so the alarm / DF
+        fires even when the tracker page is not open."""
         if self._watch_task and not self._watch_task.done():
             return
-        if not self._locked or not self._zones:
+        if not self._locked:
             return
         try:
             loop = asyncio.get_running_loop()
@@ -207,7 +208,7 @@ class TrackManager:
 
     async def _watch(self):
         try:
-            while self._locked and self._zones:
+            while self._locked:
                 await asyncio.sleep(5.0)
                 try:
                     await self.refresh()
@@ -266,6 +267,7 @@ class TrackManager:
             self._prune(now)
             self._fuse()
             await self._geofence(now)
+            await self._auto_goniometry(now)
             self._last_refresh = now
             snap = self._snapshot()
         self._ensure_watcher()
@@ -498,6 +500,44 @@ class TrackManager:
     def alerts(self, limit=50):
         return {"alerts": list(self._alerts)[:limit], "count": len(self._alerts)}
 
+    # ---------------- auto direction finding on critical locked tracks ----------------
+    async def _auto_goniometry(self, now):
+        """As soon as a LOCKED track becomes CRITICAL, automatically trigger
+        KrakenSDR direction finding and raise an alert with the estimated fix."""
+        active = set()
+        for tr in self._tracks.values():
+            if tr.get("id") not in self._locked or tr.get("severity") != "critical":
+                continue
+            active.add(tr["id"])
+            if tr["id"] in self._gonio_fired:
+                continue
+            self._gonio_fired.add(tr["id"])
+            await self._fire_gonio(tr, now)
+        self._gonio_fired &= active
+
+    async def _fire_gonio(self, tr, ts):
+        label = tr.get("label")
+        res = {}
+        try:
+            import ai_assistant
+            res = await ai_assistant._start_goniometry({"cell_key": f"piste {label}"})
+        except Exception:
+            res = {}
+        fix = (res or {}).get("fix")
+        if fix and fix.get("lat") is not None:
+            msg = (f"AUTO-GONIOMÉTRIE — piste verrouillée critique « {label} » : "
+                   f"source estimée {fix['lat']:.5f}, {fix['lon']:.5f} "
+                   f"(±{fix.get('error_m', '?')} m)")
+        else:
+            msg = (f"AUTO-GONIOMÉTRIE déclenchée — piste verrouillée critique « {label} » "
+                   f"(KrakenSDR activé, en attente de relèvements DoA)")
+        alert = {"id": f"gonio:{tr['id']}:{int(ts)}", "type": "gonio_auto",
+                 "severity": "critical", "track_id": tr["id"], "track_label": label,
+                 "lat": tr.get("lat"), "lon": tr.get("lon"), "fix": fix,
+                 "message": msg, "ts": ts, "iso": _iso(ts)}
+        self._alerts.appendleft(alert)
+        self._events.appendleft(alert)
+
     async def _zone_event(self, kind, tr, z, ts):
         verb = "est entrée dans" if kind == "enter" else "est sortie de"
         msg = f"{tr.get('label')} {verb} la zone « {z.get('name')} »"
@@ -703,6 +743,7 @@ class TrackManager:
             self._events.clear()
             self._alerts.clear()
             self._pred_fired.clear()
+            self._gonio_fired.clear()
         return {"cleared": True}
 
 

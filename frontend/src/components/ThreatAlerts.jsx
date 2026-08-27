@@ -79,11 +79,20 @@ export function ThreatAlerts() {
     const fresh = list.filter((a) => !predSeen.current.has(a.id));
     fresh.forEach((a) => {
       predSeen.current.add(a.id);
-      const eta = a.eta_s != null ? ` — ETA ~${Math.round(a.eta_s)} s` : "";
-      toast.error(`🎯 INTRUSION PRÉDITE — ${a.track_label}`, {
-        description: `La piste verrouillée devrait entrer dans la zone « ${a.zone_name} »${eta}. Interception recommandée.`,
-        duration: 16000,
-      });
+      if (a.type === "gonio_auto") {
+        toast.error(`📡 AUTO-GONIOMÉTRIE — ${a.track_label}`, {
+          description: a.fix?.lat != null
+            ? `Piste verrouillée CRITIQUE — source localisée ${a.fix.lat.toFixed(5)}, ${a.fix.lon.toFixed(5)} (KrakenSDR).`
+            : `Piste verrouillée CRITIQUE — radiogoniométrie KrakenSDR déclenchée, en attente de relèvements.`,
+          duration: 16000,
+        });
+      } else {
+        const eta = a.eta_s != null ? ` — ETA ~${Math.round(a.eta_s)} s` : "";
+        toast.error(`🎯 INTRUSION PRÉDITE — ${a.track_label}`, {
+          description: `La piste verrouillée devrait entrer dans la zone « ${a.zone_name} »${eta}. Interception recommandée.`,
+          duration: 16000,
+        });
+      }
     });
     if (fresh.length) playDowngradeAlert();
   }, [trkAlerts]);
