@@ -456,3 +456,8 @@ Rapport statique fourni par l'utilisateur (backend 38.8/100, frontend 24.2/100).
   - Clés par index (10) → hors MultiRx, toutes des listes en **affichage seul** / append / prepend, ou inputs **contrôlés par l'état parent** → aucun bug réel.
   - `useMemo` perf (`MapView.jsx`, `SessionReplay.jsx`) → très petits tableaux + deps non stables (`onSelect`/`colorByKey`) → gain nul, écarté.
 - **Légitimes mais différés (risque de régression sur app 100% testée)** : réduire la complexité de `diagnostics.radio_report()` (155 lignes) et de `SweepAuto.jsx` (270 lignes) ; « variables non définies » (24, sans détail → non vérifiable). À faire dans une passe dédiée + re-test complet si l'utilisateur le souhaite.
+
+## Contrôle déploiement — 2026-06 (itération 54) : deployment_agent = PASS
+Demande utilisateur : « Call Deployment Agent and Run Health Check ». Résultat **status: pass, findings: []** — prêt pour déploiement Kubernetes Emergent.
+- Vérifs OK : compilation, `.env` bien formés, URLs frontend/backend uniquement via env, CORS `*`, supervisor valide, MongoDB seul, aucun secret/URL/port en dur, `.gitignore`/`.dockerignore` ne bloquent aucun fichier requis.
+- Comportements attendus (non traités comme blocages) : endpoints matériel SDR → HTTP 400 en cloud (pas de hardware, géré proprement) ; Ollama optionnel (localhost:11434) → « hors ligne » géré. Aucun `exec()` Python brut (faux positif du tool = `create_subprocess_exec`).
