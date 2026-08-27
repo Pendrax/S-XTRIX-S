@@ -94,11 +94,11 @@ docker compose up --build -d      # reconstruire après modification du code
 | Service | Image / build | Rôle |
 |---|---|---|
 | `mongo` | `mongo:7` | Base de données (volume `mongo-data`) |
-| `backend` | `./backend/Dockerfile` (Debian Bullseye + GNU Radio 3.8 + gr-gsm compilé + venv Python 3.9) | FastAPI (port 8001), invoque `rtl_test` / `grgsm_scanner` |
+| `backend` | `./backend/Dockerfile` (Debian Bullseye + GNU Radio 3.8 + gr-gsm compilé + venv Python 3.11 via `uv`) | FastAPI (port 8001), invoque `rtl_test` / `grgsm_scanner` |
 | `frontend` | `./frontend/Dockerfile` (build React servi en statique) | UI (port 3000) |
 
 - 🔌 **USB** : le backend tourne en `privileged` avec `/dev/bus/usb` monté → il voit la clé branchée sur l'hôte.
-- 🧠 **Pourquoi Debian Bullseye ?** GNU Radio 3.8 y est packagé en `main` → gr-gsm compile de façon fiable, sans dépôt `universe` ni PPA. Python 3.9 système suffit pour le backend, qui tourne dans un venv **isolé** ; `grgsm_scanner` utilise le Python système porteur des bindings GNU Radio.
+- 🧠 **Pourquoi Debian Bullseye ?** GNU Radio 3.8 y est packagé en `main` → gr-gsm compile de façon fiable, sans dépôt `universe` ni PPA. Le **Python 3.9 système** porte les bindings GNU Radio (utilisés par `grgsm_scanner`). Le backend FastAPI, lui, tourne dans un venv **isolé en Python 3.11** provisionné par `uv` : ses dépendances (numpy 2.4 / pandas 3.0…) exigent Python ≥ 3.11, mais restent séparées du Python système.
 - 🔐 `XTRIX_SECRET_KEY` (optionnel) chiffre au repos les identifiants du connecteur S XTRIX. Sans clé, l'app démarre quand même (stockage en clair).
 
 ---
@@ -119,6 +119,7 @@ docker compose up --build -d      # reconstruire après modification du code
 | ⛔ `docker-compose-v2 : Dépend: docker.io mais ne sera pas installé` | Conflit de paquets : `docker-compose-v2` (Ubuntu) exige `docker.io`, incompatible avec **Docker CE**. Trois issues : (1) rien à faire, `sudo docker-compose up --build -d` suffit — le fichier est compatible v1 ; (2) `sudo apt install docker-compose-plugin` si vous êtes en Docker CE ; (3) installation manuelle du plugin : `sudo mkdir -p /usr/local/lib/docker/cli-plugins && sudo curl -SL https://github.com/docker/compose/releases/latest/download/docker-compose-linux-$(uname -m) -o /usr/local/lib/docker/cli-plugins/docker-compose && sudo chmod +x /usr/local/lib/docker/cli-plugins/docker-compose`. Les scripts `docker-up.sh` / `update.sh` affichent la commande adaptée à votre système. |
 | ⛔ `ERROR: Invalid interpolation format ... "${XTRIX_SECRET_KEY:-}"` | Vous utilisez **docker-compose v1** avec une ancienne version du fichier. Récupérez le code à jour (`./update.sh`) : `docker-compose.yml` est désormais compatible v1 (clé `version` + interpolation simple). Sinon, passez à Compose v2 : `sudo apt install docker-compose-v2` puis `docker compose up -d`. |
 | 🧮 `shmget` / `Cannot allocate memory` au scan | Mémoire partagée insuffisante pour GNU Radio : `shm_size: "2gb"` est déjà dans `docker-compose.yml`. Si l'erreur persiste, ajoutez `ipc: "host"` au service `backend` (Compose v2 uniquement) et/ou sur l'hôte : `sudo sysctl kernel.shmmni=32000`. |
+| 🐍 `No matching distribution found for aiohappyeyeballs==2.7.1` / `numpy==2.4.6` au build backend | Le `requirements.txt` est figé en Python 3.11 (numpy 2.4 / pandas 3.0 exigent ≥ 3.11). Récupérez le code à jour (`./update.sh --full`) : le Dockerfile provisionne désormais un **venv Python 3.11 via `uv`** pour le backend (le python3.9 système reste dédié à gr-gsm). |
 | 🐢 Build très long / échoue sur gr-gsm | Le build compile GNU Radio + gr-gsm (long). En cas d'échec réseau, relancez `docker compose build backend`. |
 | 🍃 Backend ne se connecte pas à Mongo | Attendez quelques secondes que `mongo` démarre, ou `docker compose restart backend`. |
 | 🌐 UI ok mais aucun appel API | Le frontend appelle `http://localhost:8001` (figé au build). Ne changez pas les ports publiés, ou reconstruisez le frontend avec le bon `REACT_APP_BACKEND_URL`. |

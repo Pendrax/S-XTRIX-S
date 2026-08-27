@@ -55,16 +55,20 @@ RUN set -eu; \
     python3 -c "import grgsm; print('grgsm importable:', grgsm.__file__)" \
       || echo '!! bindings python grgsm NON importables (voir Diagnostic radio dans l app)'
 
-# 3) Dépendances backend dans un venv ISOLÉ (le venv n'est PAS sur le PATH global
-#    → grgsm_scanner continue d'utiliser le python3 système + bindings GNU Radio).
-#    emergentintegrations (présent dans requirements mais NON utilisé par cette
-#    app) est filtré : inutile et non disponible sur PyPI standard.
+# 3) Dépendances backend dans un venv ISOLÉ en Python 3.11 (le venv n'est PAS sur
+#    le PATH global → grgsm_scanner continue d'utiliser le python3.9 SYSTÈME +
+#    bindings GNU Radio). Le requirements.txt est figé par `pip freeze` dans le
+#    pod (Python 3.11) : numpy 2.4 / pandas 3.0 / aiohappyeyeballs… exigent
+#    Python >= 3.11 et ne s'installent PAS sous le 3.9 de Bullseye. On provisionne
+#    donc un CPython 3.11 dédié via `uv` (wheels binaires identiques au pod, pas de
+#    compilation). La pile SDK LLM (emergentintegrations, litellm + aiohttp) n'est
+#    PAS utilisée par cette app (l'assistant IA passe par Ollama en httpx) → filtrée.
 WORKDIR /app/backend
 COPY requirements.txt .
-RUN python3 -m venv /opt/venv \
-    && /opt/venv/bin/pip install --upgrade pip setuptools wheel \
-    && grep -ivE '^emergentintegrations' requirements.txt > /tmp/req.docker.txt \
-    && /opt/venv/bin/pip install -r /tmp/req.docker.txt
+RUN python3 -m pip install --no-cache-dir uv \
+    && grep -ivE '^(emergentintegrations|litellm|aiohappyeyeballs|aiohttp|aiosignal|frozenlist|multidict|yarl)([=<>@ ]|$)' requirements.txt > /tmp/req.docker.txt \
+    && uv venv --python 3.11 /opt/venv \
+    && uv pip install --python /opt/venv/bin/python --no-cache -r /tmp/req.docker.txt
 
 COPY . .
 
