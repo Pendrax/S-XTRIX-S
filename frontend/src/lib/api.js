@@ -185,6 +185,13 @@ export const api = {
   gnssStop: () => client.post("/gnss/stop").then((r) => r.data),
   gnssIngest: (body) => client.post("/gnss/ingest", body).then((r) => r.data),
 
+  guardianStatus: () => client.get("/guardian/status").then((r) => r.data),
+  guardianTrusted: () => client.get("/guardian/trusted").then((r) => r.data),
+  guardianTrust: (cell_key) => client.post("/guardian/trust", { cell_key }).then((r) => r.data),
+  guardianUntrust: (cell_key) => client.delete(`/guardian/trusted/${cell_key}`).then((r) => r.data),
+  guardianEvaluate: () => client.get("/guardian/evaluate").then((r) => r.data),
+  guardianObserve: (body) => client.post("/guardian/observe", body).then((r) => r.data),
+
   sigintDetections: (params = {}) => client.get("/sigint/detections", { params }).then((r) => r.data),
   sigintPlugins: () => client.get("/sigint/plugins").then((r) => r.data),
   sigintScan: (payload) => client.post("/sigint/scan", payload).then((r) => r.data),

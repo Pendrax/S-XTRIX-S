@@ -8,7 +8,7 @@
 
 *100% passive · 100% legal · 0 simulated data — real signals only*
 
-![Version](https://img.shields.io/badge/version-2.11.0-06B6D4?style=flat-square)
+![Version](https://img.shields.io/badge/version-2.12.0-06B6D4?style=flat-square)
 ![Passive](https://img.shields.io/badge/mode-100%25%20passive-2ea44f?style=flat-square)
 ![Legal](https://img.shields.io/badge/use-legal%20only-blue?style=flat-square)
 ![Stack](https://img.shields.io/badge/stack-React%20%C2%B7%20FastAPI%20%C2%B7%20MongoDB-8957e5?style=flat-square)
@@ -69,7 +69,8 @@ The interface is organised into **5 groups** (collapsible sidebar). Every module
 
 | Module | Purpose |
 |---|---|
-| 🚨 **Real-time threats** | **Unified SOC dashboard**: aggregates Rogue BTS + hostile TSCM scanners + re-paged TMSI targets + SIGINT detections on **one map** + a **24/7 alert feed** (severity, source, position, timestamp) |
+| 🚨 **Real-time threats** | **Unified SOC dashboard**: aggregates Rogue BTS + **BTS clones (Guardian)** + hostile TSCM scanners + re-paged TMSI targets + SIGINT detections on **one map** + a **24/7 alert feed** (severity, source, position, timestamp) |
+| 🛡️ **BTS Guardian** | **Passive anti-clone / anti-spoof**: mark your **trusted** cells → frozen fingerprint (ARFCN, SI hash, neighbours, expected A5, power); **alerts on cloning / spoofing** (CGI moved to another ARFCN, A5/0 downgrade, emptied neighbours, over-powering) |
 | ⚠️ **Rogue BTS detector** | Threat scoring (Critical → Low): A5/0, abnormal signal, inconsistent LAC, empty neighbour list, forced reselection (CRO)… + persistent **threshold tuning** |
 | 🕵️ **IMSI Catcher** | Extracts **IMSI / TMSI / LAC / CI** from real Paging Requests (native port of **95M730c**, no pyshark) — downlink signalling only |
 | 🪪 **TMSI / Identities** | **EAP-SIM/AKA decoder** (pseudonym → IMSI, AES-128) + **MSISDN→TMSI mapper** by set intersection + **target lock** (alert on re-paging, optional **auto direction finding**) |
@@ -242,7 +243,7 @@ backend/   FastAPI
   station.py        24/7 monitoring + webhook        ai_assistant.py AI assistant (Ollama)
   report.py         signed PDF/CSV report            iq_capture.py   IQ .cfile recording
   diagnostics.py    radio diagnostics                xtrix.py        S XTRIX S connector
-frontend/  React · pages/ (30 modules) · components/ (MapView, SweepAuto, SdcchCapture…)
+frontend/  React · pages/ (31 modules) · components/ (MapView, SweepAuto, SdcchCapture…)
 docker-compose.yml · docker-up.sh · update.sh · install.sh · run_local.sh
 install-wideband.sh · install-tetra.sh · install-gophertrunk.sh
 tests/ · backend/tests/       integration & unit tests

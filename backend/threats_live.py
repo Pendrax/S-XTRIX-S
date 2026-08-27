@@ -136,12 +136,21 @@ async def _sigint():
     return out
 
 
+async def _guardian():
+    try:
+        import bts_guardian
+        return await bts_guardian.guardian_threats()
+    except Exception:
+        return []
+
+
 async def build_live_threats(db, feed_limit=80):
     threats = []
     threats += await _rogue_bts(db)
     threats += await _tscm()
     threats += _tmsi_targets()
     threats += await _sigint()
+    threats += await _guardian()
 
     for t in threats:
         t["color"] = SEV_COLOR.get(t["severity"], "#22D3EE")

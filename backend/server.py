@@ -1264,6 +1264,58 @@ async def gnss_ingest(body: dict = Body(default={})):
     return gnss.gnss.ingest(body)
 
 
+# ---------------- BTS Guardian (anti-clone / anti-spoof, passif) ----------------
+@api.get("/guardian/status")
+async def guardian_status():
+    import bts_guardian
+    return await bts_guardian.status()
+
+
+@api.get("/guardian/trusted")
+async def guardian_trusted():
+    import bts_guardian
+    return await bts_guardian.list_trusted()
+
+
+@api.post("/guardian/trust")
+async def guardian_trust(body: dict = Body(default={})):
+    import bts_guardian
+    ck = body.get("cell_key")
+    if not ck:
+        raise HTTPException(400, "cell_key requis")
+    try:
+        return await bts_guardian.trust(ck)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@api.delete("/guardian/trusted/{cell_key}")
+async def guardian_untrust(cell_key: str):
+    import bts_guardian
+    return await bts_guardian.untrust(cell_key)
+
+
+@api.get("/guardian/evaluate")
+async def guardian_evaluate():
+    import bts_guardian
+    return await bts_guardian.evaluate()
+
+
+@api.post("/guardian/observe")
+async def guardian_observe(body: dict = Body(default={})):
+    import bts_guardian
+    try:
+        return await bts_guardian.observe(body)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@api.delete("/guardian/observed")
+async def guardian_clear_observed():
+    import bts_guardian
+    return await bts_guardian.clear_observed()
+
+
 # ---------------- TMSI tools: EAP-SIM/AKA decoder + MSISDN→TMSI mapper ----------------
 @api.post("/tmsi/decode")
 async def tmsi_decode(body: dict = Body(default={})):

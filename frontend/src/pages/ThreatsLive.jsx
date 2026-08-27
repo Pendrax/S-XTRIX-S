@@ -12,6 +12,7 @@ const SEV_COLOR = { critical: "#EF4444", high: "#F97316", warning: "#F59E0B", in
 const SEV_LABEL = { critical: "CRITIQUE", high: "ÉLEVÉ", warning: "MODÉRÉ", info: "INFO" };
 const SOURCE = {
   rogue_bts: { label: "Rogue BTS", icon: WarningOctagon },
+  bts_guardian: { label: "Clone BTS", icon: ShieldWarning },
   tscm: { label: "Scanner hostile", icon: ShieldWarning },
   tmsi_target: { label: "Cible TMSI", icon: IdentificationCard },
   sigint: { label: "SIGINT", icon: Crosshair },

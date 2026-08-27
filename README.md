@@ -8,7 +8,7 @@
 
 *100 % passif · 100 % légal · 0 donnée simulée — uniquement du réel*
 
-![Version](https://img.shields.io/badge/version-2.11.0-06B6D4?style=flat-square)
+![Version](https://img.shields.io/badge/version-2.12.0-06B6D4?style=flat-square)
 ![Passive](https://img.shields.io/badge/mode-100%25%20passif-2ea44f?style=flat-square)
 ![Legal](https://img.shields.io/badge/usage-l%C3%A9gal%20uniquement-blue?style=flat-square)
 ![Stack](https://img.shields.io/badge/stack-React%20%C2%B7%20FastAPI%20%C2%B7%20MongoDB-8957e5?style=flat-square)
@@ -69,7 +69,8 @@ L'interface est organisée en **5 groupes** (barre latérale repliable). Chaque 
 
 | Module | Rôle |
 |---|---|
-| 🚨 **Menaces temps réel** | **Tableau de bord SOC unifié** : agrège Rogue BTS + scanners hostiles TSCM + cibles TMSI re-paginées + détections SIGINT sur **une seule carte** + un **flux d'alertes 24/7** (sévérité, source, position, horodatage) |
+| 🚨 **Menaces temps réel** | **Tableau de bord SOC unifié** : agrège Rogue BTS + **clones BTS (Guardian)** + scanners hostiles TSCM + cibles TMSI re-paginées + détections SIGINT sur **une seule carte** + un **flux d'alertes 24/7** (sévérité, source, position, horodatage) |
+| 🛡️ **BTS Guardian** | **Anti-clone / anti-spoof passif** : marquez vos cellules **de confiance** → empreinte figée (ARFCN, hash SI, voisins, A5 attendu, puissance) ; **alerte au clonage / usurpation** (CGI déplacé sur un autre ARFCN, downgrade A5/0, voisins vidés, sur-puissance) |
 | ⚠️ **Détecteur Rogue BTS** | Notation de menace (Critique → Faible) : A5/0, signal anormal, LAC incohérent, voisinage vide, réselection forcée (CRO)… + **réglage des seuils** persistant |
 | 🕵️ **IMSI Catcher** | Extraction **IMSI / TMSI / LAC / CI** des Paging Request réelles (portage natif de **95M730c**, sans pyshark) — signalisation descendante uniquement |
 | 🪪 **TMSI / Identités** | **Décodeur EAP-SIM/AKA** (pseudonyme → IMSI, AES-128) + **mappeur MSISDN→TMSI** par intersection d'ensembles + **verrouillage de cible** (alerte à la re-pagination, **auto-goniométrie** optionnelle) |
@@ -242,7 +243,7 @@ backend/   FastAPI
   station.py        surveillance 24/7 + webhook      ai_assistant.py assistant IA (Ollama)
   report.py         rapport signé PDF/CSV            iq_capture.py   enregistrement IQ .cfile
   diagnostics.py    diagnostic radio                 xtrix.py        connecteur S XTRIX S
-frontend/  React · pages/ (30 modules) · components/ (MapView, SweepAuto, SdcchCapture…)
+frontend/  React · pages/ (31 modules) · components/ (MapView, SweepAuto, SdcchCapture…)
 docker-compose.yml · docker-up.sh · update.sh · install.sh · run_local.sh
 install-wideband.sh · install-tetra.sh · install-gophertrunk.sh
 tests/ · backend/tests/       tests d'intégration & unitaires
