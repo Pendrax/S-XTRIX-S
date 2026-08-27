@@ -1316,6 +1316,71 @@ async def guardian_clear_observed():
     return await bts_guardian.clear_observed()
 
 
+# ---------------- Unified Tactical Tracker (fusion + Kalman + geofencing) ----------------
+@api.get("/tracker/state")
+async def tracker_state():
+    import tracker
+    return await tracker.tracker.state()
+
+
+@api.post("/tracker/ingest")
+async def tracker_ingest(body: dict = Body(default={})):
+    import tracker
+    return await tracker.tracker.ingest(body)
+
+
+@api.post("/tracker/config")
+async def tracker_config(body: dict = Body(default={})):
+    import tracker
+    return await tracker.tracker.set_config(body)
+
+
+@api.post("/tracker/lock")
+async def tracker_lock(body: dict = Body(default={})):
+    import tracker
+    try:
+        return await tracker.tracker.lock(body.get("track_id"), bool(body.get("locked", True)))
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@api.get("/tracker/zones")
+async def tracker_zones():
+    import tracker
+    return await tracker.tracker.zones()
+
+
+@api.post("/tracker/zones")
+async def tracker_add_zone(body: dict = Body(default={})):
+    import tracker
+    try:
+        return await tracker.tracker.add_zone(body)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@api.delete("/tracker/zones/{zid}")
+async def tracker_delete_zone(zid: str):
+    import tracker
+    return await tracker.tracker.delete_zone(zid)
+
+
+@api.post("/tracker/analyze")
+async def tracker_analyze(body: dict = Body(default={})):
+    import tracker
+    try:
+        return await tracker.tracker.ai_analyze(body.get("track_id"))
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@api.delete("/tracker/tracks")
+async def tracker_clear():
+    import tracker
+    return await tracker.tracker.clear()
+
+
+
 # ---------------- TMSI tools: EAP-SIM/AKA decoder + MSISDN→TMSI mapper ----------------
 @api.post("/tmsi/decode")
 async def tmsi_decode(body: dict = Body(default={})):

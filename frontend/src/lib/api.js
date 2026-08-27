@@ -232,4 +232,14 @@ export const api = {
   gophertrunkTgLocations: () => client.get("/gophertrunk/tg-locations").then((r) => r.data),
   gophertrunkSetTgLocation: (payload) => client.post("/gophertrunk/tg-locations", payload).then((r) => r.data),
   gophertrunkDelTgLocation: (tg) => client.delete(`/gophertrunk/tg-locations/${encodeURIComponent(tg)}`).then((r) => r.data),
+
+  trackerState: () => client.get("/tracker/state").then((r) => r.data),
+  trackerIngest: (body) => client.post("/tracker/ingest", body).then((r) => r.data),
+  trackerConfig: (body) => client.post("/tracker/config", body).then((r) => r.data),
+  trackerLock: (track_id, locked) => client.post("/tracker/lock", { track_id, locked }).then((r) => r.data),
+  trackerZones: () => client.get("/tracker/zones").then((r) => r.data),
+  trackerAddZone: (body) => client.post("/tracker/zones", body).then((r) => r.data),
+  trackerDelZone: (zid) => client.delete(`/tracker/zones/${encodeURIComponent(zid)}`).then((r) => r.data),
+  trackerAnalyze: (track_id) => client.post("/tracker/analyze", { track_id }).then((r) => r.data),
+  trackerClear: () => client.delete("/tracker/tracks").then((r) => r.data),
 };

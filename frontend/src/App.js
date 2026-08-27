@@ -33,12 +33,13 @@ import TmsiTools from "@/pages/TmsiTools";
 import Surveillance from "@/pages/Surveillance";
 import ThreatsLive from "@/pages/ThreatsLive";
 import BtsGuardian from "@/pages/BtsGuardian";
+import Tracker from "@/pages/Tracker";
 import Adsb from "@/pages/Adsb";
 import Ais from "@/pages/Ais";
 import SpectrumSurvey from "@/pages/SpectrumSurvey";
 import Gnss from "@/pages/Gnss";
 
-const TITLES = { "/live": "Live Scan", "/spectrum": "Spectre / Fréquences", "/map": "Map & Cells", "/threats-live": "Menaces temps réel", "/guardian": "BTS Guardian", "/threats": "Détecteur Rogue BTS", "/correlations": "Corrélations / Menaces persistantes", "/timeline": "Rejeu temporel", "/community": "Base communautaire", "/cipher": "Historique du chiffrement", "/paging": "Détecteur de paging", "/multirx": "Multi-Récepteur", "/tetra": "Décodeur TETRA", "/imsi": "IMSI Catcher", "/rf": "Détecteur RF (toute fréquence)", "/station": "Station 24/7", "/ai": "Assistant IA", "/kraken": "Radiogoniométrie KrakenSDR", "/sigint": "SIGINT / RF Map", "/gophertrunk": "GopherTrunk — Radio numérique trunked", "/tmsi": "TMSI / Identités", "/surveillance": "Contre-surveillance (TSCM)", "/decode": "Décodage GSM", "/decoder": "Décodeur de fichiers (grgsm_decode)", "/capture": "Capture Wireshark", "/integrity": "Crypto & Intégrité", "/replay": "Session Replay", "/adsb": "ADS-B Aviation", "/ais": "AIS Maritime", "/survey": "Survey spectre large bande", "/gnss": "Brouillage / spoofing GNSS" };
+const TITLES = { "/live": "Live Scan", "/tracker": "Suivi tactique unifié", "/spectrum": "Spectre / Fréquences", "/map": "Map & Cells", "/threats-live": "Menaces temps réel", "/guardian": "BTS Guardian", "/threats": "Détecteur Rogue BTS", "/correlations": "Corrélations / Menaces persistantes", "/timeline": "Rejeu temporel", "/community": "Base communautaire", "/cipher": "Historique du chiffrement", "/paging": "Détecteur de paging", "/multirx": "Multi-Récepteur", "/tetra": "Décodeur TETRA", "/imsi": "IMSI Catcher", "/rf": "Détecteur RF (toute fréquence)", "/station": "Station 24/7", "/ai": "Assistant IA", "/kraken": "Radiogoniométrie KrakenSDR", "/sigint": "SIGINT / RF Map", "/gophertrunk": "GopherTrunk — Radio numérique trunked", "/tmsi": "TMSI / Identités", "/surveillance": "Contre-surveillance (TSCM)", "/decode": "Décodage GSM", "/decoder": "Décodeur de fichiers (grgsm_decode)", "/capture": "Capture Wireshark", "/integrity": "Crypto & Intégrité", "/replay": "Session Replay", "/adsb": "ADS-B Aviation", "/ais": "AIS Maritime", "/survey": "Survey spectre large bande", "/gnss": "Brouillage / spoofing GNSS" };
 
 function Shell({ title, children }) {
   const location = useLocation();
@@ -75,6 +76,7 @@ function App() {
             <Route path="/spectrum" element={<Shell title={TITLES["/spectrum"]}><Spectrum /></Shell>} />
             <Route path="/map" element={<Shell title={TITLES["/map"]}><MapCells /></Shell>} />
             <Route path="/threats-live" element={<Shell title={TITLES["/threats-live"]}><ThreatsLive /></Shell>} />
+            <Route path="/tracker" element={<Shell title={TITLES["/tracker"]}><Tracker /></Shell>} />
             <Route path="/guardian" element={<Shell title={TITLES["/guardian"]}><BtsGuardian /></Shell>} />
             <Route path="/threats" element={<Shell title={TITLES["/threats"]}><Threats /></Shell>} />
             <Route path="/correlations" element={<Shell title={TITLES["/correlations"]}><Correlations /></Shell>} />

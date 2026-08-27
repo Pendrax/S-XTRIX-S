@@ -4,10 +4,11 @@ Bump APP_VERSION whenever a user-visible feature lands, and keep
 frontend/src/lib/version.js in sync: the UI compares both and warns when a
 Docker image was not rebuilt (the React bundle is baked at image build time).
 """
-APP_VERSION = "2.12.0"
+APP_VERSION = "2.13.0"
 BUILD_DATE = "2026-06-30"
 
 FEATURES = [
+    "Suivi tactique unifié (/tracker) : fusion multi-capteurs (ADS-B avion, AIS navire, cellulaire/TMSI, SIGINT RF, Rogue BTS, radiogoniométrie KrakenSDR) en pistes uniques sur une carte tactique temps réel — trajectoire qui s'estompe, filtre de Kalman (vecteur vitesse/cap + position prédite à T+30s), fusion spatiale (union-find), verrouillage de cible + fiche détaillée, zones d'alerte / geofencing (entrée/sortie → webhook Station 24/7), analyse IA locale de piste (Ollama)",
     "BTS Guardian : moniteur passif anti-clone / anti-spoof — empreinte des cellules de confiance (ARFCN, hash SI, voisins, A5 attendu, puissance) + détection de clonage/usurpation (CGI déplacé, downgrade A5/0, voisins vidés, sur-puissance), alertes vers Menaces temps réel",
     "modules RF : ADS-B aviation (1090 MHz), AIS maritime (162 MHz), survey spectre large bande + heatmap d'occupation, moniteur de brouillage/spoofing GNSS L1 — 100% passifs, données réelles, endpoints /ingest testables",
     "tableau de bord Menaces temps réel : agrégation Rogue BTS + scanners TSCM hostiles + cibles TMSI re-paginées + détections SIGINT sur une carte unifiée + flux d'alertes 24/7",

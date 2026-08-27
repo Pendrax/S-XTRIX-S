@@ -183,6 +183,37 @@ async def chat(session_id, message, history=None):
             "auto_executed": auto, "context": ctx}
 
 
+TRACK_PROMPT = (
+    "Tu es l'analyste tactique de « S XTRIX S PASSIF ». On te fournit UNE piste "
+    "(track) issue de la fusion de capteurs passifs réels (ADS-B avion, AIS navire, "
+    "cellulaire/TMSI, SIGINT RF, Rogue BTS, radiogoniométrie KrakenSDR). Tu réponds "
+    "TOUJOURS en FRANÇAIS, de façon concise et actionnable, en t'appuyant UNIQUEMENT "
+    "sur les données fournies (ne jamais inventer). Analyse : (1) nature probable de "
+    "la cible, (2) comportement de mouvement (vitesse, cap, trajectoire, prédiction), "
+    "(3) niveau de menace estimé (info / modéré / élevé / critique) avec justification, "
+    "(4) recommandations de suivi. Sois bref (5-8 lignes maximum)."
+)
+
+
+async def analyze_track(track: dict):
+    cfg = await _load()
+    st = await status()
+    if not st["installed"]:
+        raise ValueError(f"Ollama indisponible sur {cfg['base_url']} — installez Ollama puis "
+                         f"`ollama pull {cfg['model']}` sur votre machine locale.")
+    if not st["model_present"]:
+        raise ValueError(f"Modèle « {cfg['model']} » absent. Lancez `ollama pull {cfg['model']}`.")
+    payload = {k: track.get(k) for k in (
+        "kind", "label", "source", "severity", "lat", "lon", "alt_ft", "speed_ms",
+        "speed_kmh", "heading", "predicted", "trail_len", "age_s", "detail",
+        "cell_key", "meta")}
+    msgs = [{"role": "system", "content": TRACK_PROMPT},
+            {"role": "user", "content": "Analyse cette piste et classe la menace :\n"
+             + json.dumps(payload, ensure_ascii=False, default=str)}]
+    reply = await _ollama_chat(msgs, cfg)
+    return {"reply": _strip_json(reply), "raw": reply}
+
+
 async def analyze(session_id):
     return await chat(session_id,
         "Analyse l'état actuel de la session : identifie les menaces (Rogue BTS, bascule A5/0, "

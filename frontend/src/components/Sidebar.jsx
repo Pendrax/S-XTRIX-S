@@ -4,7 +4,7 @@ import {
   Waveform, MapTrifold, ClockCounterClockwise, Broadcast, Binary, ShareNetwork,
   WaveTriangle, Fingerprint, WarningOctagon, Path, FilmSlate, Globe, FileAudio,
   LockKeyOpen, Stack, Bell, Radio, Detective, WaveSine, Heartbeat, Brain, SidebarSimple, Compass, Crosshair,
-  IdentificationCard, ShieldWarning, Siren, AirplaneTilt, Boat, ChartBar, GpsFix, ShieldCheck,
+  IdentificationCard, ShieldWarning, Siren, AirplaneTilt, Boat, ChartBar, GpsFix, ShieldCheck, Target,
 } from "@phosphor-icons/react";
 
 const GROUPS = [
@@ -21,6 +21,7 @@ const GROUPS = [
     label: "Analyse & Menaces",
     items: [
       { to: "/threats-live", label: "Menaces temps réel", icon: Siren, testid: "nav-threats-live" },
+      { to: "/tracker", label: "Suivi tactique", icon: Target, testid: "nav-tracker" },
       { to: "/guardian", label: "BTS Guardian", icon: ShieldCheck, testid: "nav-guardian" },
       { to: "/threats", label: "Détecteur Rogue BTS", icon: WarningOctagon, testid: "nav-threats" },
       { to: "/imsi", label: "IMSI Catcher", icon: Detective, testid: "nav-imsi" },
