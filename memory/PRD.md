@@ -443,3 +443,16 @@ Erreur remontée par l'utilisateur sur `./docker-up.sh` (build backend) : `ERROR
 - **Vérifié dans le pod** (Docker absent → validation de l'approche) : `uv` installé, `uv venv --python 3.11` OK, **résolution à blanc (`uv pip install --dry-run`) des requirements filtrés = 119 paquets résolus, exit 0** (numpy 2.4.6, pandas 3.0.5, cryptography 50.0.0, reportlab 5.0.1, fastapi, motor présents ; aucun paquet LLM réintroduit). `requirements.txt` **inchangé** (reste le `pip freeze` du pod/cloud) — seul le filtre + le Python du venv Docker changent.
 - **DOCKER.md** mis à jour : tableau « Comment ça marche » (venv Python 3.11 via `uv`), explication Bullseye, nouvelle ligne de dépannage `No matching distribution found for aiohappyeyeballs/numpy` → `./update.sh --full`.
 - ⚠️ Le build Docker réel n'est pas exécutable en cloud (Docker absent) → **à confirmer par l'utilisateur en local** via `./update.sh --full` (le changement d'étape 3 invalide le cache pip mais conserve la compilation gr-gsm des étapes 1-2).
+
+## Revue de code — 2026-06 (itération 53) : audit du « Code Quality Report » + 1 correctif sûr
+Rapport statique fourni par l'utilisateur (backend 38.8/100, frontend 24.2/100). Chaque point audité contre le code réel : **majorité de faux positifs pour cette app SDR** ; les 2 items « critiques » du rapport casseraient l'app.
+- **Appliqué (sûr, vérifié par screenshot) — `MultiRx.jsx`** : clé de liste stable `crypto.randomUUID()` (`id`) pour les canaux éditables (seule liste avec inputs + suppression au milieu). Testids par index conservés (tests inchangés). Rendu + add/delete OK.
+- **Faux positifs confirmés (NON modifiés, preuves)** :
+  - `exec()` (18) → tous `asyncio.create_subprocess_exec()` (binaires SDR) ; `grep` : **aucun `exec()` Python brut**. Les retirer casserait tout le matériel.
+  - Dépendances de hooks (72) → provoqueraient des **boucles infinies de refetch** (déjà contourné intentionnellement par un agent précédent). Non touché.
+  - MD5 (`integrity.py:28`, `enrichment.py:25`) → déjà `usedforsecurity=False` ; `integrity.hash_all` = **fonctionnalité calculateur de hash** offerte à l'utilisateur ; `enrichment._seeded` = **code mort** (jamais appelé).
+  - `os.system('clear')` (`data/95M730c_reference.py:109`) → script de **référence/attribution NON importé** par le backend, argument **constant** ('clear'), inatteignable depuis l'app.
+  - `localStorage` (`Sidebar.jsx:66,70`) → stocke seulement `xtrix.sidebar.collapsed` = "0/1" (préférence UI) ; **aucune auth dans l'app** (mono-utilisateur local). Aucune donnée sensible.
+  - Clés par index (10) → hors MultiRx, toutes des listes en **affichage seul** / append / prepend, ou inputs **contrôlés par l'état parent** → aucun bug réel.
+  - `useMemo` perf (`MapView.jsx`, `SessionReplay.jsx`) → très petits tableaux + deps non stables (`onSelect`/`colorByKey`) → gain nul, écarté.
+- **Légitimes mais différés (risque de régression sur app 100% testée)** : réduire la complexité de `diagnostics.radio_report()` (155 lignes) et de `SweepAuto.jsx` (270 lignes) ; « variables non définies » (24, sans détail → non vérifiable). À faire dans une passe dédiée + re-test complet si l'utilisateur le souhaite.

@@ -11,7 +11,7 @@ import { toast } from "sonner";
 export default function MultiRx() {
   const qc = useQueryClient();
   const [mode, setMode] = useState("dongles");
-  const [channels, setChannels] = useState([{ device: "0", arfcn: "44" }, { device: "1", arfcn: "62" }]);
+  const [channels, setChannels] = useState([{ id: crypto.randomUUID(), device: "0", arfcn: "44" }, { id: crypto.randomUUID(), device: "1", arfcn: "62" }]);
   const [wbDevice, setWbDevice] = useState("0");
   const [wbArfcns, setWbArfcns] = useState("44, 46, 48");
   const [sampRate, setSampRate] = useState("2000000");
@@ -72,7 +72,7 @@ export default function MultiRx() {
               {channels.map((c, i) => {
                 const f = arfcnToFreq(c.arfcn);
                 return (
-                  <div key={i} className="flex items-center gap-2" data-testid={`multirx-ch-${i}`}>
+                  <div key={c.id} className="flex items-center gap-2" data-testid={`multirx-ch-${i}`}>
                     <div className="w-28">
                       <Input value={c.device} disabled={running} onChange={(e) => setCh(i, "device", e.target.value)}
                         placeholder="rtl=0 / série" className="h-8 rounded-sm text-xs mono" data-testid={`multirx-device-${i}`} />
@@ -91,7 +91,7 @@ export default function MultiRx() {
                   </div>
                 );
               })}
-              <Button size="sm" variant="outline" disabled={running} onClick={() => setChannels((cs) => [...cs, { device: String(cs.length), arfcn: "" }])}
+              <Button size="sm" variant="outline" disabled={running} onClick={() => setChannels((cs) => [...cs, { id: crypto.randomUUID(), device: String(cs.length), arfcn: "" }])}
                 className="h-7 gap-1.5 rounded-sm text-[11px]" data-testid="multirx-add">
                 <Plus size={13} /> Ajouter un canal
               </Button>
