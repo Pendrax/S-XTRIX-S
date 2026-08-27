@@ -59,44 +59,53 @@ if command -v node >/dev/null 2>&1 && ! command -v yarn >/dev/null 2>&1; then
   sudo corepack enable 2>/dev/null || corepack enable 2>/dev/null || sudo npm install -g yarn 2>/dev/null || warn "Installez Yarn manuellement (sudo npm i -g yarn)."
 fi
 
-# ─── 4. Backend : venv + dépendances Python (Python 3.9+ requis) ─────────────
+# ─── 4. Backend : venv + dépendances Python (Python 3.11+ requis) ────────────
 info "Configuration du backend (environnement virtuel Python)…"
 cd "$BACKEND"
 
-# numpy/pandas/pyjwt exigent Python >= 3.9 → trouver le meilleur interpréteur
+# La pile SDK LLM (emergentintegrations / litellm + aiohttp) figée dans
+# requirements.txt n'est PAS utilisée par cette app (l'assistant IA passe par
+# Ollama en httpx) et n'est pas installable hors du pod → on la filtre, comme
+# dans le Dockerfile.
+REQ="/tmp/req.local.txt"
+grep -ivE '^(emergentintegrations|litellm|aiohappyeyeballs|aiohttp|aiosignal|frozenlist|multidict|yarl)([=<>@ ]|$)' requirements.txt > "$REQ"
+
+# numpy 2.4 / pandas 3.0 exigent Python >= 3.11 → chercher un interpréteur 3.11+
 PYBIN=""
-for c in python3.12 python3.11 python3.10 python3.9; do
+for c in python3.13 python3.12 python3.11; do
   if command -v "$c" >/dev/null 2>&1; then PYBIN="$c"; break; fi
 done
 if [ -z "$PYBIN" ] && command -v python3 >/dev/null 2>&1 \
-   && python3 -c 'import sys; sys.exit(0 if sys.version_info[:2] >= (3,9) else 1)' 2>/dev/null; then
+   && python3 -c 'import sys; sys.exit(0 if sys.version_info[:2] >= (3,11) else 1)' 2>/dev/null; then
   PYBIN="python3"
 fi
-# Aucun Python 3.9+ dispo : installer Python 3.11 via deadsnakes (apt)
-if [ -z "$PYBIN" ]; then
-  if command -v apt-get >/dev/null 2>&1; then
-    info "Python 3.9+ introuvable — installation de Python 3.11 (deadsnakes)…"
-    sudo apt-get install -y software-properties-common
-    sudo add-apt-repository -y ppa:deadsnakes/ppa
-    sudo apt-get update
-    sudo apt-get install -y python3.11 python3.11-venv python3.11-dev
-    PYBIN="python3.11"
-  else
-    die "Python 3.9+ requis (numpy/pandas/pyjwt). Installez Python 3.11 puis relancez."
-  fi
-fi
-# S'assurer que le module venv est disponible pour cet interpréteur
-if ! "$PYBIN" -m venv --help >/dev/null 2>&1; then
-  command -v apt-get >/dev/null 2>&1 && { sudo apt-get install -y "${PYBIN}-venv" 2>/dev/null || sudo apt-get install -y python3-venv; }
-fi
-ok "Interpréteur backend : $("$PYBIN" --version 2>&1)"
 
 rm -rf .venv
-"$PYBIN" -m venv .venv
-# shellcheck disable=SC1091
-source .venv/bin/activate
-pip install --upgrade pip setuptools wheel >/dev/null
-pip install -r requirements.txt
+if [ -n "$PYBIN" ] && "$PYBIN" -m venv --help >/dev/null 2>&1; then
+  # Python 3.11+ système disponible
+  ok "Interpréteur backend : $("$PYBIN" --version 2>&1)"
+  "$PYBIN" -m venv .venv
+  # shellcheck disable=SC1091
+  source .venv/bin/activate
+  pip install --upgrade pip setuptools wheel >/dev/null
+  pip install -r "$REQ"
+else
+  # Aucun Python 3.11+ système (ex. Ubuntu 20.04 = 3.8) → provisionner CPython
+  # 3.11 via uv (téléchargement autonome, fiable, SANS PPA deadsnakes).
+  warn "Python 3.11+ introuvable sur le système — provisionnement via uv…"
+  if ! command -v uv >/dev/null 2>&1; then
+    info "Installation de uv (gestionnaire Python autonome)…"
+    curl -LsSf https://astral.sh/uv/install.sh | sh
+    export PATH="$HOME/.local/bin:$HOME/.cargo/bin:$PATH"
+  fi
+  command -v uv >/dev/null 2>&1 || die "Échec de l'installation de uv. Installez Python 3.11 manuellement (https://www.python.org) puis relancez."
+  info "Téléchargement de CPython 3.11 + création de l'environnement…"
+  uv venv --python 3.11 .venv
+  ok "Interpréteur backend : $(.venv/bin/python --version 2>&1)"
+  uv pip install --python .venv/bin/python -r "$REQ"
+  # shellcheck disable=SC1091
+  source .venv/bin/activate
+fi
 ok "Dépendances backend installées."
 
 # ─── 5. backend/.env (généré si absent, clé de chiffrement fraîche) ──────────
