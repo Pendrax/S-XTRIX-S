@@ -8,7 +8,7 @@
 
 *100 % passif · 100 % légal · 0 donnée simulée — uniquement du réel*
 
-![Version](https://img.shields.io/badge/version-2.10.0-06B6D4?style=flat-square)
+![Version](https://img.shields.io/badge/version-2.11.0-06B6D4?style=flat-square)
 ![Passive](https://img.shields.io/badge/mode-100%25%20passif-2ea44f?style=flat-square)
 ![Legal](https://img.shields.io/badge/usage-l%C3%A9gal%20uniquement-blue?style=flat-square)
 ![Stack](https://img.shields.io/badge/stack-React%20%C2%B7%20FastAPI%20%C2%B7%20MongoDB-8957e5?style=flat-square)
@@ -98,6 +98,15 @@ L'interface est organisée en **5 groupes** (barre latérale repliable). Chaque 
 | 📻 **Décodeur TETRA** | Chaîne **tetra-kit** (π/4-DQPSK) : trames, SSI/GSSI, SDS, chiffrement, **voix décodées** (lecteurs audio intégrés) |
 | 📡 **GopherTrunk** | Pont vers le scanner **trunked** (P25/DMR/TETRA/NXDN/Motorola/EDACS/LTR/MPT1327…) : **carte live** des appels par talkgroup (traînée animée) + **rejeu temporel** |
 | 🎙️ **Décodeur de fichiers** | Enregistrement **IQ (.cfile)** (`rtl_sdr`) avec **contrôle qualité** (RMS/écrêtage/DC) + décodage `grgsm_decode` + mini-lecteur des voix décodées |
+
+### ✈️ Aéro · Maritime · GNSS
+
+| Module | Rôle |
+|---|---|
+| ✈️ **ADS-B Aviation** | Aéronefs en direct sur la carte (position, altitude, indicatif, squawk, vitesse, cap) via `dump1090` — Mode-S / ADS-B **1090 MHz**, 100 % passif |
+| 🚢 **AIS Maritime** | Navires en direct (MMSI, nom, cap, vitesse, type) via `rtl_ais` + décodage **AIVDM** (`pyais`) — **162 MHz** |
+| 📊 **Survey spectre large bande** | Balayage permanent (`rtl_power` / `hackrf_sweep` / `soapy_power`) → **carte d'occupation** du spectre (max-hold + %), détection d'émetteurs et **alerte sur nouvel émetteur** |
+| 🛰️ **Brouillage / spoofing GNSS** | Moniteur passif de la bande **GPS L1 (1575.42 MHz)** : apprend un repère puis **alerte brouillage** (pic de puissance) / **anomalie** (spoofing possible) |
 
 ### 🧰 Outils
 
@@ -233,7 +242,7 @@ backend/   FastAPI
   station.py        surveillance 24/7 + webhook      ai_assistant.py assistant IA (Ollama)
   report.py         rapport signé PDF/CSV            iq_capture.py   enregistrement IQ .cfile
   diagnostics.py    diagnostic radio                 xtrix.py        connecteur S XTRIX S
-frontend/  React · pages/ (26 modules) · components/ (MapView, SweepAuto, SdcchCapture…)
+frontend/  React · pages/ (30 modules) · components/ (MapView, SweepAuto, SdcchCapture…)
 docker-compose.yml · docker-up.sh · update.sh · install.sh · run_local.sh
 install-wideband.sh · install-tetra.sh · install-gophertrunk.sh
 tests/ · backend/tests/       tests d'intégration & unitaires

@@ -1112,6 +1112,158 @@ async def sdr_backends_list():
     return sdr_backends.detect_backends()
 
 
+# ---------------- ADS-B aviation (1090 MHz, dump1090) ----------------
+@api.get("/adsb/status")
+async def adsb_status():
+    import adsb
+    return adsb.adsb.status()
+
+
+@api.get("/adsb/aircraft")
+async def adsb_aircraft():
+    import adsb
+    return adsb.adsb.data()
+
+
+@api.post("/adsb/start")
+async def adsb_start(body: dict = Body(default={})):
+    import adsb
+    try:
+        return await adsb.adsb.start(gain=body.get("gain"))
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@api.post("/adsb/stop")
+async def adsb_stop():
+    import adsb
+    return await adsb.adsb.stop()
+
+
+@api.post("/adsb/ingest")
+async def adsb_ingest(body: dict = Body(default={})):
+    import adsb
+    return adsb.adsb.ingest(body)
+
+
+@api.delete("/adsb/aircraft")
+async def adsb_clear():
+    import adsb
+    return adsb.adsb.clear()
+
+
+# ---------------- AIS maritime (162 MHz, rtl_ais + pyais) ----------------
+@api.get("/ais/status")
+async def ais_status():
+    import ais
+    return ais.ais.status()
+
+
+@api.get("/ais/ships")
+async def ais_ships():
+    import ais
+    return ais.ais.data()
+
+
+@api.post("/ais/start")
+async def ais_start(body: dict = Body(default={})):
+    import ais
+    try:
+        return await ais.ais.start(gain=body.get("gain"))
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@api.post("/ais/stop")
+async def ais_stop():
+    import ais
+    return await ais.ais.stop()
+
+
+@api.post("/ais/ingest")
+async def ais_ingest(body: dict = Body(default={})):
+    import ais
+    return ais.ais.ingest(body)
+
+
+@api.delete("/ais/ships")
+async def ais_clear():
+    import ais
+    return ais.ais.clear()
+
+
+# ---------------- Wideband spectrum occupancy survey ----------------
+@api.get("/survey/status")
+async def survey_status():
+    import spectrum_survey
+    return spectrum_survey.survey.status()
+
+
+@api.get("/survey/data")
+async def survey_data():
+    import spectrum_survey
+    return spectrum_survey.survey.data()
+
+
+@api.post("/survey/start")
+async def survey_start(body: dict = Body(default={})):
+    import spectrum_survey
+    try:
+        return await spectrum_survey.survey.start(
+            device=body.get("device", "rtl-sdr"), band=body.get("band"),
+            lo_mhz=body.get("lo_mhz"), hi_mhz=body.get("hi_mhz"),
+            bin_khz=float(body.get("bin_khz", 50.0)), gain=body.get("gain"),
+            peak_db=float(body.get("peak_db", 8.0)))
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@api.post("/survey/stop")
+async def survey_stop():
+    import spectrum_survey
+    return await spectrum_survey.survey.stop()
+
+
+@api.post("/survey/ingest")
+async def survey_ingest(body: dict = Body(default={})):
+    import spectrum_survey
+    return spectrum_survey.survey.ingest(body)
+
+
+# ---------------- GNSS L1 jamming / interference monitor ----------------
+@api.get("/gnss/status")
+async def gnss_status():
+    import gnss
+    return gnss.gnss.status()
+
+
+@api.get("/gnss/data")
+async def gnss_data(limit: int = 300):
+    import gnss
+    return gnss.gnss.data(limit=limit)
+
+
+@api.post("/gnss/start")
+async def gnss_start(body: dict = Body(default={})):
+    import gnss
+    try:
+        return await gnss.gnss.start(gain=body.get("gain"))
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@api.post("/gnss/stop")
+async def gnss_stop():
+    import gnss
+    return await gnss.gnss.stop()
+
+
+@api.post("/gnss/ingest")
+async def gnss_ingest(body: dict = Body(default={})):
+    import gnss
+    return gnss.gnss.ingest(body)
+
+
 # ---------------- TMSI tools: EAP-SIM/AKA decoder + MSISDN→TMSI mapper ----------------
 @api.post("/tmsi/decode")
 async def tmsi_decode(body: dict = Body(default={})):

@@ -4,7 +4,7 @@ import {
   Waveform, MapTrifold, ClockCounterClockwise, Broadcast, Binary, ShareNetwork,
   WaveTriangle, Fingerprint, WarningOctagon, Path, FilmSlate, Globe, FileAudio,
   LockKeyOpen, Stack, Bell, Radio, Detective, WaveSine, Heartbeat, Brain, SidebarSimple, Compass, Crosshair,
-  IdentificationCard, ShieldWarning, Siren,
+  IdentificationCard, ShieldWarning, Siren, AirplaneTilt, Boat, ChartBar, GpsFix,
 } from "@phosphor-icons/react";
 
 const GROUPS = [
@@ -49,6 +49,15 @@ const GROUPS = [
       { to: "/tetra", label: "Décodeur TETRA", icon: Radio, testid: "nav-tetra" },
       { to: "/gophertrunk", label: "GopherTrunk", icon: Broadcast, testid: "nav-gophertrunk" },
       { to: "/decoder", label: "Décodeur de fichiers", icon: FileAudio, testid: "nav-decoder" },
+    ],
+  },
+  {
+    label: "Aéro · Maritime · GNSS",
+    items: [
+      { to: "/adsb", label: "ADS-B Aviation", icon: AirplaneTilt, testid: "nav-adsb" },
+      { to: "/ais", label: "AIS Maritime", icon: Boat, testid: "nav-ais" },
+      { to: "/survey", label: "Survey spectre", icon: ChartBar, testid: "nav-survey" },
+      { to: "/gnss", label: "Brouillage GNSS", icon: GpsFix, testid: "nav-gnss" },
     ],
   },
   {

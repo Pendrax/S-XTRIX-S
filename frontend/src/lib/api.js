@@ -159,6 +159,32 @@ export const api = {
 
   threatsLive: () => client.get("/threats/live").then((r) => r.data),
 
+  adsbStatus: () => client.get("/adsb/status").then((r) => r.data),
+  adsbAircraft: () => client.get("/adsb/aircraft").then((r) => r.data),
+  adsbStart: (body = {}) => client.post("/adsb/start", body).then((r) => r.data),
+  adsbStop: () => client.post("/adsb/stop").then((r) => r.data),
+  adsbIngest: (body) => client.post("/adsb/ingest", body).then((r) => r.data),
+  adsbClear: () => client.delete("/adsb/aircraft").then((r) => r.data),
+
+  aisStatus: () => client.get("/ais/status").then((r) => r.data),
+  aisShips: () => client.get("/ais/ships").then((r) => r.data),
+  aisStart: (body = {}) => client.post("/ais/start", body).then((r) => r.data),
+  aisStop: () => client.post("/ais/stop").then((r) => r.data),
+  aisIngest: (body) => client.post("/ais/ingest", body).then((r) => r.data),
+  aisClear: () => client.delete("/ais/ships").then((r) => r.data),
+
+  surveyStatus: () => client.get("/survey/status").then((r) => r.data),
+  surveyData: () => client.get("/survey/data").then((r) => r.data),
+  surveyStart: (body = {}) => client.post("/survey/start", body).then((r) => r.data),
+  surveyStop: () => client.post("/survey/stop").then((r) => r.data),
+  surveyIngest: (body) => client.post("/survey/ingest", body).then((r) => r.data),
+
+  gnssStatus: () => client.get("/gnss/status").then((r) => r.data),
+  gnssData: () => client.get("/gnss/data").then((r) => r.data),
+  gnssStart: (body = {}) => client.post("/gnss/start", body).then((r) => r.data),
+  gnssStop: () => client.post("/gnss/stop").then((r) => r.data),
+  gnssIngest: (body) => client.post("/gnss/ingest", body).then((r) => r.data),
+
   sigintDetections: (params = {}) => client.get("/sigint/detections", { params }).then((r) => r.data),
   sigintPlugins: () => client.get("/sigint/plugins").then((r) => r.data),
   sigintScan: (payload) => client.post("/sigint/scan", payload).then((r) => r.data),

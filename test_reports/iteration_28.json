@@ -1,0 +1,25 @@
+{
+  "summary": "Iter 28 — Tested 4 new RF modules (ADS-B, AIS, Survey, GNSS) end-to-end. Backend: 15/15 pytest assertions pass — status endpoints return installed:false, start endpoints return HTTP 400 cleanly (no crash), ingest endpoints correctly parse real-format payloads (SBS-1 → AFR123 @48.85,2.35,37000ft; AIVDM → MMSI 366053209 near SF; rtl_power CSV → non-empty spectrum with emitter around 100.002 MHz; GNSS 8x-50 baseline learned then -37 sample triggers 'jamming' + alerts). DELETE endpoints clear state. /api/version returns 2.11.0. Frontend: all 4 sidebar nav entries (nav-adsb/ais/survey/gnss) present, all 4 pages load with correct data-testids (page/unavailable banner/toggle/stats/controls/list/chart/emitters/status-badge/alerts), after ingest ADS-B list shows AFR123 row, AIS shows ais-row, GNSS badge switches to BROUILLAGE with 2 alerts, Survey chart+emitters visible. Non-regression: /threats-live still loads.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "Adsb.jsx / Ais.jsx", "issue": "data-testid=\"adsb-map\" and \"ais-map\" are placed on react-leaflet <MapContainer> which doesn't forward arbitrary DOM props, so the testid is not present on the rendered <div>. Map itself renders correctly; only test hookability is affected.", "selector": "[data-testid=adsb-map], [data-testid=ais-map]", "priority": "LOW"}
+    ],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "test_report_links": ["/app/backend/tests/test_iter28_rf_modules.py", "/app/test_reports/pytest/iter28.xml"],
+  "action_items": [
+    "Optional: wrap MapContainer in a <div data-testid=\"adsb-map\"> (and ais-map) so the testid is queryable in Playwright. Functionally not required — the map works and adsb-list/ais-list/adsb-row/ais-row already confirm rendering."
+  ],
+  "critical_code_review_comments": [
+    "adsb.py/ais.py store all state in-memory on singletons — acceptable for hardware-bound module but state does not survive backend restart (documented behaviour, /ingest is dev/test only).",
+    "server.py imports modules lazily inside every route (import adsb / import ais). Works, but a single top-level import would be cleaner."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "100% (15/15)", "frontend": "100% (all functional testids validated; 2 map testids not propagated by react-leaflet — LOW severity)"},
+  "seed_data_creation": "Test-only in-memory data injected via /ingest and cleared via DELETE at end of tests. Survey/GNSS in-memory buffers left populated (no DELETE endpoint) — will reset on backend restart.",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "New pytest at /app/backend/tests/test_iter28_rf_modules.py exercises the 4 RF ingest modules end-to-end. Run with: REACT_APP_BACKEND_URL=<url> pytest backend/tests/test_iter28_rf_modules.py -o addopts=''. GNSS state is shared in-memory: run GNSS test last (already handled — TestGnssZ)."
+}
