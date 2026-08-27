@@ -234,6 +234,7 @@ export const api = {
   gophertrunkDelTgLocation: (tg) => client.delete(`/gophertrunk/tg-locations/${encodeURIComponent(tg)}`).then((r) => r.data),
 
   trackerState: () => client.get("/tracker/state").then((r) => r.data),
+  trackerAlerts: (limit = 50) => client.get("/tracker/alerts", { params: { limit } }).then((r) => r.data),
   trackerIngest: (body) => client.post("/tracker/ingest", body).then((r) => r.data),
   trackerConfig: (body) => client.post("/tracker/config", body).then((r) => r.data),
   trackerLock: (track_id, locked) => client.post("/tracker/lock", { track_id, locked }).then((r) => r.data),

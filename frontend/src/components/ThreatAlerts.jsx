@@ -17,6 +17,8 @@ export function ThreatAlerts() {
   const primed = useRef(false);
   const a5Seen = useRef(new Set());
   const a5Primed = useRef(false);
+  const predSeen = useRef(new Set());
+  const predPrimed = useRef(false);
 
   const { data } = useQuery({
     queryKey: ["threats", id], queryFn: () => api.sessionThreats(id),
@@ -25,6 +27,10 @@ export function ThreatAlerts() {
 
   const { data: capAlerts } = useQuery({
     queryKey: ["capture-alerts"], queryFn: api.captureAlerts, refetchInterval: 2500,
+  });
+
+  const { data: trkAlerts } = useQuery({
+    queryKey: ["tracker-alerts"], queryFn: () => api.trackerAlerts(50), refetchInterval: 3000,
   });
 
   useEffect(() => {
@@ -62,6 +68,25 @@ export function ThreatAlerts() {
     if (fresh.some((a) => a.downgrade)) playDowngradeAlert();
     else if (fresh.length) playThreatAlert();
   }, [capAlerts]);
+
+  useEffect(() => {
+    const list = trkAlerts?.alerts || [];
+    if (!predPrimed.current) {
+      list.forEach((a) => predSeen.current.add(a.id));
+      predPrimed.current = true;
+      return;
+    }
+    const fresh = list.filter((a) => !predSeen.current.has(a.id));
+    fresh.forEach((a) => {
+      predSeen.current.add(a.id);
+      const eta = a.eta_s != null ? ` — ETA ~${Math.round(a.eta_s)} s` : "";
+      toast.error(`🎯 INTRUSION PRÉDITE — ${a.track_label}`, {
+        description: `La piste verrouillée devrait entrer dans la zone « ${a.zone_name} »${eta}. Interception recommandée.`,
+        duration: 16000,
+      });
+    });
+    if (fresh.length) playDowngradeAlert();
+  }, [trkAlerts]);
 
   useEffect(() => {
     if (!data?.threats) return;

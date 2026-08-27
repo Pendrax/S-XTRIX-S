@@ -231,9 +231,14 @@ export default function Tracker() {
                   {t.predicted && (
                     <>
                       <Polyline positions={[[t.lat, t.lon], [t.predicted.lat, t.predicted.lon]]}
-                        pathOptions={{ color: col, weight: 1.5, opacity: 0.8, dashArray: "4 4" }} />
-                      <CircleMarker center={[t.predicted.lat, t.predicted.lon]} radius={4}
-                        pathOptions={{ color: col, fillColor: "transparent", weight: 1.5, dashArray: "2 2" }} />
+                        pathOptions={{ color: t.predicted_intrusion ? "#EF4444" : col,
+                          weight: t.predicted_intrusion ? 2.5 : 1.5,
+                          opacity: 0.9, dashArray: "4 4" }} />
+                      <CircleMarker center={[t.predicted.lat, t.predicted.lon]}
+                        radius={t.predicted_intrusion ? 6 : 4}
+                        pathOptions={{ color: t.predicted_intrusion ? "#EF4444" : col,
+                          fillColor: t.predicted_intrusion ? "#EF4444" : "transparent",
+                          fillOpacity: t.predicted_intrusion ? 0.5 : 0, weight: 1.5, dashArray: "2 2" }} />
                     </>
                   )}
                   {(t.locked || isSel) && (
@@ -261,6 +266,11 @@ export default function Tracker() {
           {placing && (
             <div className="absolute top-3 left-1/2 -translate-x-1/2 z-[500] bg-surface-elevated border border-primary/50 rounded-sm px-3 py-1.5 text-[11px] mono text-primary" data-testid="trk-placing-hint">
               Cliquez sur la carte pour placer le centre de la zone
+            </div>
+          )}
+          {stats.predicted_intrusions > 0 && (
+            <div className="absolute top-3 left-1/2 -translate-x-1/2 z-[500] bg-signal-alert/15 border border-signal-alert/60 rounded-sm px-3 py-1.5 text-[11px] mono text-signal-alert flex items-center gap-2 animate-pulse" data-testid="trk-pred-banner">
+              <Target size={14} weight="fill" /> {stats.predicted_intrusions} intrusion(s) prédite(s) — piste verrouillée en approche de zone
             </div>
           )}
           {tracks.length === 0 && (
@@ -319,6 +329,12 @@ export default function Tracker() {
                     <Compass size={12} /> Prédiction T+{selected.predicted.horizon_s}s : {selected.predicted.lat.toFixed(5)}, {selected.predicted.lon.toFixed(5)}
                   </div>
                 )}
+                {selected.predicted_intrusion && (
+                  <div className="text-[10px] mono text-signal-alert flex items-center gap-1 border border-signal-alert/50 bg-signal-alert/10 rounded-sm px-2 py-1" data-testid="trk-detail-intrusion">
+                    <Target size={12} weight="fill" /> INTRUSION PRÉDITE → zone « {selected.predicted_intrusion.zone_name} »
+                    {selected.predicted_intrusion.eta_s != null ? ` · ETA ~${Math.round(selected.predicted_intrusion.eta_s)} s` : ""}
+                  </div>
+                )}
                 {selected.group_id && (
                   <div className="text-[10px] mono text-blue-400 flex items-center gap-1" data-testid="trk-detail-fused">
                     <StackSimple size={12} /> Fusion #{selected.group_id} : {(fused[String(selected.group_id)] || []).length} capteurs corrélés
@@ -362,6 +378,9 @@ export default function Tracker() {
                       <div className="flex items-center gap-2">
                         <span className="text-[12px] font-medium truncate">{t.label}</span>
                         {t.locked && <Lock size={11} className="text-signal-alert shrink-0" />}
+                        {t.predicted_intrusion && (
+                          <span data-testid={`trk-row-intrusion-${t.id}`} className="text-[8px] mono px-1 rounded-sm bg-signal-alert/20 text-signal-alert shrink-0">INTRUSION</span>
+                        )}
                         <span className="text-[9px] mono ml-auto shrink-0" style={{ color: SEV_COLOR[t.severity] }}>{SEV_LABEL[t.severity]}</span>
                       </div>
                       <div className="text-[9px] mono text-muted-foreground flex items-center gap-2">

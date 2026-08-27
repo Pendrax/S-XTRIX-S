@@ -1323,6 +1323,12 @@ async def tracker_state():
     return await tracker.tracker.state()
 
 
+@api.get("/tracker/alerts")
+async def tracker_alerts(limit: int = 50):
+    import tracker
+    return tracker.tracker.alerts(limit=limit)
+
+
 @api.post("/tracker/ingest")
 async def tracker_ingest(body: dict = Body(default={})):
     import tracker

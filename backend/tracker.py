@@ -164,8 +164,11 @@ class TrackManager:
         self._locked = set()
         self._zones = {}
         self._events = deque(maxlen=400)
+        self._alerts = deque(maxlen=100)
         self._cfg = dict(DEFAULT_CFG)
         self._zone_state = {}
+        self._pred_fired = set()
+        self._watch_task = None
         self._loaded = False
         self._last_refresh = None
         self._lock = asyncio.Lock()
@@ -186,6 +189,32 @@ class TrackManager:
         except Exception:
             pass
         self._loaded = True
+        self._ensure_watcher()
+
+    def _ensure_watcher(self):
+        """24/7 background loop: keeps evaluating predictions while there is at
+        least one locked track and one zone, so the predictive alarm fires even
+        when the tracker page is not open."""
+        if self._watch_task and not self._watch_task.done():
+            return
+        if not self._locked or not self._zones:
+            return
+        try:
+            loop = asyncio.get_running_loop()
+        except RuntimeError:
+            return
+        self._watch_task = loop.create_task(self._watch())
+
+    async def _watch(self):
+        try:
+            while self._locked and self._zones:
+                await asyncio.sleep(5.0)
+                try:
+                    await self.refresh()
+                except Exception:
+                    pass
+        finally:
+            self._watch_task = None
 
     # ---------------- track upsert ----------------
     def _upsert(self, source, key, kind, label, lat, lon, ts=None, **extra):
@@ -238,7 +267,9 @@ class TrackManager:
             self._fuse()
             await self._geofence(now)
             self._last_refresh = now
-            return self._snapshot()
+            snap = self._snapshot()
+        self._ensure_watcher()
+        return snap
 
     def _pull_adsb(self):
         try:
@@ -408,6 +439,64 @@ class TrackManager:
                     await self._zone_event("enter", tr, z, now)
                 elif not inside and was and z.get("alert_on") in ("exit", "both"):
                     await self._zone_event("exit", tr, z, now)
+        # --- predictive intrusion for LOCKED tracks (alarm before arrival) ---
+        active = set()
+        for tr in self._tracks.values():
+            pi = self._predicted_intrusion(tr)
+            if not pi:
+                continue
+            key = (tr["id"], pi["zone_id"])
+            active.add(key)
+            if key not in self._pred_fired:
+                self._pred_fired.add(key)
+                await self._pred_alert(tr, pi, now)
+        self._pred_fired &= active
+
+    def _predicted_intrusion(self, tr):
+        """Return the first zone a LOCKED, moving track is predicted to enter
+        (but is not yet inside), with a rough ETA — else None."""
+        if tr.get("id") not in self._locked or tr.get("lat") is None:
+            return None
+        pred = tr["kf"].predict(self._cfg["horizon_s"])
+        if not pred:
+            return None
+        vx, vy = tr["kf"].velocity()
+        speed = math.hypot(vx, vy)
+        for zid, z in self._zones.items():
+            if z.get("alert_on") not in ("enter", "both"):
+                continue
+            if _point_in_zone(tr["lat"], tr["lon"], z):
+                continue
+            if _point_in_zone(pred[0], pred[1], z):
+                eta = None
+                if z.get("type") == "circle" and speed > 0.3:
+                    d = _haversine(tr["lat"], tr["lon"], z["lat"], z["lon"])
+                    eta = round(max(0.0, (d - z["radius_m"]) / speed), 1)
+                return {"zone_id": zid, "zone_name": z.get("name"), "eta_s": eta,
+                        "pred_lat": round(pred[0], 6), "pred_lon": round(pred[1], 6)}
+        return None
+
+    async def _pred_alert(self, tr, pi, ts):
+        eta = pi.get("eta_s")
+        eta_txt = f" (ETA ~{int(eta)} s)" if eta is not None else ""
+        msg = (f"INTRUSION PRÉDITE — la piste verrouillée « {tr.get('label')} » devrait "
+               f"entrer dans la zone « {pi['zone_name']} »{eta_txt}")
+        alert = {"id": f"pred:{tr['id']}:{pi['zone_id']}:{int(ts)}",
+                 "type": "zone_predicted", "severity": "critical",
+                 "track_id": tr["id"], "track_label": tr.get("label"),
+                 "zone_id": pi["zone_id"], "zone_name": pi["zone_name"],
+                 "eta_s": eta, "lat": tr["lat"], "lon": tr["lon"],
+                 "message": msg, "ts": ts, "iso": _iso(ts)}
+        self._alerts.appendleft(alert)
+        self._events.appendleft(alert)
+        try:
+            import station
+            await station.station._dispatch("tracker_predicted", "critical", msg, alert)
+        except Exception:
+            pass
+
+    def alerts(self, limit=50):
+        return {"alerts": list(self._alerts)[:limit], "count": len(self._alerts)}
 
     async def _zone_event(self, kind, tr, z, ts):
         verb = "est entrée dans" if kind == "enter" else "est sortie de"
@@ -450,6 +539,7 @@ class TrackManager:
                 "reported_course": tr.get("reported_course"),
                 "predicted": ({"lat": round(pred[0], 6), "lon": round(pred[1], 6),
                                "horizon_s": horizon} if pred else None),
+                "predicted_intrusion": self._predicted_intrusion(tr),
                 "trail": [[round(la, 6), round(lo, 6)] for (_, la, lo) in tr["history"]],
                 "trail_len": len(tr["history"]),
                 "locked": tr["id"] in self._locked,
@@ -469,16 +559,19 @@ class TrackManager:
             if t["group_id"]:
                 groups.setdefault(t["group_id"], []).append(t["id"])
         fused = {str(g): ids for g, ids in groups.items() if len(ids) >= 2}
+        pred_intrusions = [t for t in out if t.get("predicted_intrusion")]
         return {
             "generated_at": _iso(_now()),
             "config": self._cfg,
             "tracks": out,
             "zones": list(self._zones.values()),
             "events": list(self._events)[:120],
+            "alerts": list(self._alerts)[:50],
             "fused": fused,
             "stats": {"total": len(out), "locked": sum(1 for t in out if t["locked"]),
                       "fused_groups": len(fused), "on_map": len(out),
                       "predicting": sum(1 for t in out if t["predicted"]),
+                      "predicted_intrusions": len(pred_intrusions),
                       "by_kind": by_kind, "by_source": by_source, "by_severity": by_sev},
         }
 
@@ -526,6 +619,7 @@ class TrackManager:
                 {"$set": {"key": "tracker_locks", "value": sorted(self._locked)}}, upsert=True)
         except Exception:
             pass
+        self._ensure_watcher()
         return {"locked": sorted(self._locked)}
 
     # ---------------- zones ----------------
@@ -559,6 +653,7 @@ class TrackManager:
             await db.tracker_zones.update_one({"id": z["id"]}, {"$set": z}, upsert=True)
         except Exception:
             pass
+        self._ensure_watcher()
         return {"zone": z, "zones": list(self._zones.values())}
 
     async def delete_zone(self, zid):
@@ -606,6 +701,8 @@ class TrackManager:
             self._tracks.clear()
             self._zone_state.clear()
             self._events.clear()
+            self._alerts.clear()
+            self._pred_fired.clear()
         return {"cleared": True}
 
 
