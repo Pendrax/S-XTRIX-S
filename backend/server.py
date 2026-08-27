@@ -32,6 +32,7 @@ from capture import capture as gsmtap_capture
 from gsm_decoder import arfcn_band, arfcn_freq_dl
 import integrity as crypto
 import threat as threatmod
+from threats_live import build_live_threats
 import xtrix
 
 logging.basicConfig(level=logging.INFO,
@@ -1336,6 +1337,13 @@ async def campaign_correlation():
     """Cross-session correlation over ALL sessions (persistence, mobile IMSI-catcher,
     campaign-wide threat aggregation)."""
     return await threatmod.assess_campaign(db)
+
+
+@api.get("/threats/live")
+async def threats_live():
+    """Unified real-time threat feed: Rogue BTS + hostile TSCM scanners + re-paged
+    TMSI targets + SIGINT detections, aggregated onto one map + one 24/7 alert feed."""
+    return await build_live_threats(db)
 
 
 # ---------------- Threat detection config (user-tunable weights & thresholds) ----------------

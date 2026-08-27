@@ -31,8 +31,9 @@ import SigintMap from "@/pages/SigintMap";
 import GopherTrunk from "@/pages/GopherTrunk";
 import TmsiTools from "@/pages/TmsiTools";
 import Surveillance from "@/pages/Surveillance";
+import ThreatsLive from "@/pages/ThreatsLive";
 
-const TITLES = { "/live": "Live Scan", "/spectrum": "Spectre / Fréquences", "/map": "Map & Cells", "/threats": "Détecteur Rogue BTS", "/correlations": "Corrélations / Menaces persistantes", "/timeline": "Rejeu temporel", "/community": "Base communautaire", "/cipher": "Historique du chiffrement", "/paging": "Détecteur de paging", "/multirx": "Multi-Récepteur", "/tetra": "Décodeur TETRA", "/imsi": "IMSI Catcher", "/rf": "Détecteur RF (toute fréquence)", "/station": "Station 24/7", "/ai": "Assistant IA", "/kraken": "Radiogoniométrie KrakenSDR", "/sigint": "SIGINT / RF Map", "/gophertrunk": "GopherTrunk — Radio numérique trunked", "/tmsi": "TMSI / Identités", "/surveillance": "Contre-surveillance (TSCM)", "/decode": "Décodage GSM", "/decoder": "Décodeur de fichiers (grgsm_decode)", "/capture": "Capture Wireshark", "/integrity": "Crypto & Intégrité", "/replay": "Session Replay" };
+const TITLES = { "/live": "Live Scan", "/spectrum": "Spectre / Fréquences", "/map": "Map & Cells", "/threats-live": "Menaces temps réel", "/threats": "Détecteur Rogue BTS", "/correlations": "Corrélations / Menaces persistantes", "/timeline": "Rejeu temporel", "/community": "Base communautaire", "/cipher": "Historique du chiffrement", "/paging": "Détecteur de paging", "/multirx": "Multi-Récepteur", "/tetra": "Décodeur TETRA", "/imsi": "IMSI Catcher", "/rf": "Détecteur RF (toute fréquence)", "/station": "Station 24/7", "/ai": "Assistant IA", "/kraken": "Radiogoniométrie KrakenSDR", "/sigint": "SIGINT / RF Map", "/gophertrunk": "GopherTrunk — Radio numérique trunked", "/tmsi": "TMSI / Identités", "/surveillance": "Contre-surveillance (TSCM)", "/decode": "Décodage GSM", "/decoder": "Décodeur de fichiers (grgsm_decode)", "/capture": "Capture Wireshark", "/integrity": "Crypto & Intégrité", "/replay": "Session Replay" };
 
 function Shell({ title, children }) {
   const location = useLocation();
@@ -68,6 +69,7 @@ function App() {
             <Route path="/live" element={<Shell title={TITLES["/live"]}><LiveScan /></Shell>} />
             <Route path="/spectrum" element={<Shell title={TITLES["/spectrum"]}><Spectrum /></Shell>} />
             <Route path="/map" element={<Shell title={TITLES["/map"]}><MapCells /></Shell>} />
+            <Route path="/threats-live" element={<Shell title={TITLES["/threats-live"]}><ThreatsLive /></Shell>} />
             <Route path="/threats" element={<Shell title={TITLES["/threats"]}><Threats /></Shell>} />
             <Route path="/correlations" element={<Shell title={TITLES["/correlations"]}><Correlations /></Shell>} />
             <Route path="/timeline" element={<Shell title={TITLES["/timeline"]}><TimeReplay /></Shell>} />

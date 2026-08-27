@@ -157,6 +157,8 @@ export const api = {
   xtrixRealtimeStatus: () => client.get("/xtrix/realtime").then((r) => r.data),
   xtrixRealtime: (payload) => client.post("/xtrix/realtime", payload).then((r) => r.data),
 
+  threatsLive: () => client.get("/threats/live").then((r) => r.data),
+
   sigintDetections: (params = {}) => client.get("/sigint/detections", { params }).then((r) => r.data),
   sigintPlugins: () => client.get("/sigint/plugins").then((r) => r.data),
   sigintScan: (payload) => client.post("/sigint/scan", payload).then((r) => r.data),
