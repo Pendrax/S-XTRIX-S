@@ -140,6 +140,75 @@ def resolve_input(name_or_path: str) -> Path:
     raise ValueError(f"Fichier introuvable dans captures/ : {raw}")
 
 
+# ---------------------------------------------------------------- durable uploads
+async def store_upload(name: str, data: bytes) -> dict:
+    """Persist a browser-uploaded capture in Emergent object storage (durable,
+    deployment-safe). Falls back to nothing local — decode downloads on demand.
+    """
+    import uuid as _uuid
+    from datetime import datetime, timezone
+    import object_storage
+    from db import db
+    name = safe_name(name)
+    kind = classify(name)
+    if kind == "unknown":
+        raise ValueError("Extension non supportée (cfile / bursts / IQ brut)")
+    if not object_storage.is_configured():
+        raise ValueError("Stockage objet non configuré (EMERGENT_LLM_KEY manquante)")
+    path = f"{object_storage.APP_PREFIX}/decode-uploads/{_uuid.uuid4().hex}-{name}"
+    await asyncio.to_thread(object_storage.put_object, path, data, "application/octet-stream")
+    await db.decode_uploads.update_one(
+        {"name": name},
+        {"$set": {"name": name, "storage_path": path, "size": len(data), "kind": kind,
+                  "is_deleted": False,
+                  "created_at": datetime.now(timezone.utc).isoformat()}},
+        upsert=True)
+    return {"name": name, "kind": kind, "size": len(data), "stored": "object_storage"}
+
+
+async def list_uploads() -> list:
+    """Durable uploads recorded in the DB (object-storage-backed)."""
+    from db import db
+    out = []
+    try:
+        docs = await db.decode_uploads.find({"is_deleted": False}, {"_id": 0}).to_list(500)
+    except Exception:
+        docs = []
+    for d in docs:
+        out.append({"name": d["name"], "path": f"objstore://{d['storage_path']}",
+                    "dir": "object-storage", "kind": d.get("kind") or classify(d["name"]),
+                    "size": d.get("size", 0), "mtime": 0, "stored": "object_storage"})
+    return out
+
+
+async def ensure_local(file: str) -> Path:
+    """Return a real local path for `file`, materialising it from object storage
+    on demand when it is a durable upload not present on the local filesystem."""
+    try:
+        return resolve_input(file)
+    except ValueError:
+        pass
+    from db import db
+    import object_storage
+    name = safe_name(file)
+    doc = await db.decode_uploads.find_one({"name": name, "is_deleted": False}, {"_id": 0})
+    if not doc:
+        raise ValueError(f"Fichier introuvable dans captures/ : {file}")
+    data, _ = await asyncio.to_thread(object_storage.get_object, doc["storage_path"])
+    CAPTURE_DIR.mkdir(parents=True, exist_ok=True)
+    target = CAPTURE_DIR / name
+    target.write_bytes(data)
+    return target
+
+
+async def delete_upload(name: str) -> bool:
+    """Soft-delete a durable upload (object storage has no delete API)."""
+    from db import db
+    r = await db.decode_uploads.update_one(
+        {"name": safe_name(name)}, {"$set": {"is_deleted": True}})
+    return r.modified_count > 0
+
+
 def build_argv(prefix: list, *, kind: str, path: str, mode: str, timeslot: int,
                subslot=None, arfcn=None, freq_mhz=None, samp_rate=1000000, ppm=0,
                a5=1, kc=None, codec="FR", speech_out=None, sub_channel=0,
@@ -235,7 +304,7 @@ class DecodeManager:
                     verbose=True, print_bursts=False):
         if self._task is not None and not self._task.done():
             raise ValueError("Un décodage est déjà en cours")
-        path = resolve_input(file)
+        path = await ensure_local(file)
         kind = classify(path)
         if kind == "unknown":
             raise ValueError(f"Type de fichier non reconnu : {path.name}")

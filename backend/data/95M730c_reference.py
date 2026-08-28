@@ -158,5 +158,5 @@ try:
     Imsi730C.header()
     capture = pyshark.LiveCapture(interface=options.iface, bpf_filter="port {} and not icmp and udp".format(options.port))
     Imsi730C.get_imsi(capture)
-except:
+except Exception:
     print ("Stop sniffing")

@@ -102,6 +102,10 @@ export default function AiAssistant() {
 
   const installed = !!st?.installed;
   const modelPresent = !!st?.model_present;
+  const ready = !!st?.ready;
+  const provider = st?.provider;
+  const engineLabel = provider === "ollama" ? `Ollama · ${st?.model}`
+    : provider === "emergent" ? "Cloud · Claude Sonnet 4.6" : "IA hors ligne";
   const busy = chatM.isPending || analyzeM.isPending;
 
   return (
@@ -110,16 +114,16 @@ export default function AiAssistant() {
       <div className="px-4 py-2.5 border-b border-border flex items-center gap-3 flex-wrap">
         <Brain size={16} className="text-primary" weight="duotone" />
         <span className="text-sm font-semibold">Assistant IA</span>
-        <span data-testid="ai-status" className={`text-[10px] mono px-1.5 py-0.5 rounded-sm border flex items-center gap-1 ${installed
-          ? (modelPresent ? "border-signal-active/40 text-signal-active" : "border-signal-warning/40 text-signal-warning")
+        <span data-testid="ai-status" className={`text-[10px] mono px-1.5 py-0.5 rounded-sm border flex items-center gap-1 ${ready
+          ? "border-signal-active/40 text-signal-active"
           : "border-border text-muted-foreground"}`}>
-          <Cpu size={11} /> {installed ? (modelPresent ? `Ollama · ${st.model}` : `Ollama · ${st.model} absent`) : "Ollama hors ligne"}
+          <Cpu size={11} /> {engineLabel}
         </span>
         {autoDef && <span className="text-[10px] mono px-1.5 py-0.5 rounded-sm border border-signal-alert/40 text-signal-alert flex items-center gap-1"><Lightning size={11} weight="fill" /> Défense auto</span>}
         <div className="ml-auto flex items-center gap-2">
           <Button data-testid="ai-goniometry" size="sm" variant="outline" onClick={() => gonioM.mutate()} disabled={gonioM.isPending}
             className="h-7 gap-1.5 rounded-sm text-[11px]"><Crosshair size={13} /> Goniométrie</Button>
-          <Button data-testid="ai-analyze" size="sm" variant="outline" onClick={() => analyzeM.mutate()} disabled={busy || !installed}
+          <Button data-testid="ai-analyze" size="sm" variant="outline" onClick={() => analyzeM.mutate()} disabled={busy || !ready}
             className="h-7 gap-1.5 rounded-sm text-[11px]"><Sparkle size={13} /> Analyser la session</Button>
           <button data-testid="ai-config-btn" onClick={() => setShowCfg((v) => !v)}
             className={`w-7 h-7 flex items-center justify-center rounded-sm border border-border hover:bg-white/5 transition-colors ${showCfg ? "text-primary" : "text-muted-foreground"}`}>
@@ -156,7 +160,7 @@ export default function AiAssistant() {
             </div>
             <Button data-testid="ai-save-config" size="sm" onClick={() => saveCfgM.mutate()} disabled={saveCfgM.isPending} className="h-9 rounded-sm">Enregistrer</Button>
           </div>
-          <p className="text-[10px] text-muted-foreground">100% local : le modèle tourne sur votre machine via Ollama, aucune donnée ne sort. Installez Ollama puis <span className="mono">ollama pull {model || "mistral"}</span>.</p>
+          <p className="text-[10px] text-muted-foreground">Repli automatique : si Ollama tourne sur votre machine, l'IA reste 100% locale (aucune donnée ne sort) ; sinon elle bascule sur le cloud sécurisé (Claude Sonnet 4.6) pour rester fonctionnelle en 24/7. Pour le mode local : installez Ollama puis <span className="mono">ollama pull {model || "mistral"}</span>.</p>
         </div>
       )}
 
@@ -165,16 +169,16 @@ export default function AiAssistant() {
         <div className="flex-1 flex flex-col min-w-0 border-r border-border">
           <div ref={listRef} className="flex-1 overflow-y-auto p-4 space-y-4 custom-scrollbar" data-testid="ai-messages">
             {messages.length === 0 && !busy && (
-              installed ? (
+              ready ? (
                 <div className="max-w-md mx-auto text-center pt-12 text-muted-foreground">
                   <Brain size={30} weight="duotone" className="mx-auto mb-3 text-primary/60" />
-                  <p className="text-sm text-foreground mb-1">Assistant analyste local prêt</p>
+                  <p className="text-sm text-foreground mb-1">Assistant analyste prêt ({provider === "ollama" ? "Ollama local" : "Cloud · Claude Sonnet 4.6"})</p>
                   <p className="text-[11px]">Posez une question sur la session, ou cliquez « Analyser la session » pour un diagnostic des menaces et des actions défensives.</p>
                 </div>
               ) : (
-                <EmptyState testid="ai-unavailable" icon={Cpu} code="OLLAMA HORS LIGNE"
-                  title="IA locale indisponible"
-                  description={`Cet assistant tourne 100% en local via Ollama sur votre machine. Installez Ollama, lancez le service, puis « ollama pull ${st?.model || "mistral"} ». La configuration reste modifiable ici.`}
+                <EmptyState testid="ai-unavailable" icon={Cpu} code="IA HORS LIGNE"
+                  title="Assistant IA indisponible"
+                  description={`Aucun moteur IA disponible : ni Ollama local, ni clé LLM cloud. Installez Ollama et « ollama pull ${st?.model || "mistral"} », ou configurez la clé cloud EMERGENT_LLM_KEY côté serveur.`}
                   action={<span className="mono text-[11px] text-muted-foreground">{st?.base_url}</span>} />
               )
             )}
@@ -193,7 +197,7 @@ export default function AiAssistant() {
             <div className="relative flex items-end w-full bg-surface border border-border rounded-sm focus-within:border-white/30 transition-colors">
               <Textarea data-testid="ai-input" value={input} onChange={(e) => setInput(e.target.value)}
                 onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } }}
-                placeholder={installed ? "Posez une question sur les menaces, cellules, chiffrement…" : "Ollama hors ligne — configurez l'URL/modèle ci-dessus"}
+                placeholder={ready ? "Posez une question sur les menaces, cellules, chiffrement…" : "IA hors ligne — installez Ollama ou configurez la clé cloud"}
                 className="min-h-[52px] max-h-40 resize-none bg-transparent border-0 text-sm focus-visible:ring-0 pr-12" />
               <button data-testid="ai-send" onClick={send} disabled={!input.trim() || busy}
                 className="absolute right-2 bottom-2 w-8 h-8 flex items-center justify-center rounded-sm bg-white/10 text-foreground hover:bg-primary transition-colors disabled:opacity-40">
@@ -247,10 +251,10 @@ function ContextPanel({ st }) {
       <div className="h-10 flex items-center px-4 border-b border-border text-[10px] mono tracking-widest uppercase text-muted-foreground">Contexte & moteur</div>
       <ScrollArea className="flex-1">
         <div className="p-3 space-y-2">
-          <Chip label="Moteur" value={st?.installed ? "Ollama (local)" : "hors ligne"} ok={st?.installed} />
-          <Chip label="Modèle" value={st?.model} ok={st?.model_present} />
-          <Chip label="Endpoint" value={st?.base_url} />
-          <Chip label="Modèles installés" value={(st?.models || []).join(", ") || "aucun"} />
+          <Chip label="Moteur" value={st?.provider === "ollama" ? "Ollama (local)" : st?.provider === "emergent" ? "Cloud · Claude Sonnet 4.6" : "hors ligne"} ok={st?.ready} />
+          <Chip label="Modèle" value={st?.provider === "emergent" ? st?.cloud_model : st?.model} ok={st?.ready} />
+          <Chip label="Endpoint" value={st?.provider === "emergent" ? "Emergent LLM (cloud)" : st?.base_url} />
+          <Chip label="Ollama local" value={st?.installed ? ((st?.models || []).join(", ") || "aucun modèle") : "hors ligne"} ok={st?.installed} />
           <div className="border border-border rounded-sm p-2.5 mt-2">
             <div className="text-[10px] text-muted-foreground uppercase mono mb-1.5 flex items-center gap-1.5"><ShieldCheck size={12} /> Capacités</div>
             <ul className="text-[11px] text-muted-foreground space-y-1 leading-snug">

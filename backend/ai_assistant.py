@@ -11,13 +11,20 @@ preview (status.installed=false, chat returns a clean 400); the page, config
 and action framework stay fully functional and testable.
 """
 import json
+import os
 import re
+import uuid
 
 import httpx
+from dotenv import load_dotenv
 
 from db import db
 
+load_dotenv()
+
 DEFAULT = {"base_url": "http://localhost:11434", "model": "mistral", "auto_defense": False}
+CLOUD_MODEL = "claude-sonnet-4-6"
+CLOUD_PROVIDER = "anthropic"
 
 SAFE_AUTO = {"enable_station", "send_webhook_alert", "flag_cell_rogue", "start_goniometry"}
 KNOWN_ACTIONS = SAFE_AUTO | {"start_sdcch_capture", "generate_report"}
@@ -78,8 +85,13 @@ async def status():
             installed = True
     except Exception as e:
         err = str(e)[:160]
+    cloud = bool(os.environ.get("EMERGENT_LLM_KEY"))
+    ollama_ready = installed and (cfg["model"] in models)
+    provider = "ollama" if ollama_ready else ("emergent" if cloud else None)
     return {**cfg, "installed": installed, "models": models,
-            "model_present": cfg["model"] in models, "error": err}
+            "model_present": cfg["model"] in models, "error": err,
+            "cloud_available": cloud, "cloud_model": CLOUD_MODEL,
+            "provider": provider, "ready": bool(provider)}
 
 
 # --------------------------- real telemetry context ---------------------------
@@ -157,14 +169,58 @@ async def _ollama_chat(messages, cfg):
         return r.json()["message"]["content"]
 
 
+async def _ollama_reachable(cfg):
+    try:
+        async with httpx.AsyncClient(timeout=2.5) as cli:
+            r = await cli.get(f"{cfg['base_url']}/api/tags")
+            models = [m.get("name") for m in r.json().get("models", []) if m.get("name")]
+            return cfg["model"] in models
+    except Exception:
+        return False
+
+
+async def _emergent_chat(messages):
+    """Cloud fallback via the Emergent universal LLM key (Claude Sonnet 4.6)."""
+    key = os.environ.get("EMERGENT_LLM_KEY")
+    if not key:
+        raise ValueError("EMERGENT_LLM_KEY absente")
+    from emergentintegrations.llm.chat import LlmChat, UserMessage
+    system, convo = "", []
+    for m in messages:
+        if m.get("role") == "system":
+            system = m.get("content", "")
+        elif m.get("content"):
+            convo.append(m)
+    if not convo:
+        raise ValueError("aucun message utilisateur")
+    if len(convo) == 1:
+        user_text = convo[0]["content"]
+    else:
+        parts = []
+        for m in convo[:-1]:
+            who = "Utilisateur" if m["role"] == "user" else "Assistant"
+            parts.append(f"{who}: {m['content']}")
+        parts.append(f"Utilisateur: {convo[-1]['content']}")
+        user_text = "Historique de la conversation :\n" + "\n".join(parts)
+    chat = LlmChat(api_key=key, session_id=f"xtrix-{uuid.uuid4().hex[:8]}",
+                   system_message=system).with_model(CLOUD_PROVIDER, CLOUD_MODEL)
+    return await chat.send_message(UserMessage(text=user_text))
+
+
+async def _llm_chat(messages, cfg):
+    """Prefer local Ollama when reachable; otherwise fall back to the Emergent
+    cloud LLM key so the AI stays fully functional in the deployed app."""
+    if await _ollama_reachable(cfg):
+        return await _ollama_chat(messages, cfg)
+    if os.environ.get("EMERGENT_LLM_KEY"):
+        return await _emergent_chat(messages)
+    raise ValueError(
+        f"IA indisponible : ni Ollama local ({cfg['base_url']}) ni clé LLM cloud. "
+        f"Installez Ollama (`ollama pull {cfg['model']}`) ou configurez EMERGENT_LLM_KEY.")
+
+
 async def chat(session_id, message, history=None):
     cfg = await _load()
-    st = await status()
-    if not st["installed"]:
-        raise ValueError(f"Ollama indisponible sur {cfg['base_url']} — installez Ollama puis "
-                         f"`ollama pull {cfg['model']}` sur votre machine locale.")
-    if not st["model_present"]:
-        raise ValueError(f"Modèle « {cfg['model']} » absent. Lancez `ollama pull {cfg['model']}`.")
     ctx = await build_context(session_id)
     system = SYSTEM_PROMPT + "\n\nTÉLÉMÉTRIE RÉELLE (JSON) :\n" + json.dumps(ctx, ensure_ascii=False, default=str)
     msgs = [{"role": "system", "content": system}]
@@ -172,7 +228,7 @@ async def chat(session_id, message, history=None):
         if h.get("role") in ("user", "assistant") and h.get("content"):
             msgs.append({"role": h["role"], "content": h["content"]})
     msgs.append({"role": "user", "content": message})
-    reply = await _ollama_chat(msgs, cfg)
+    reply = await _llm_chat(msgs, cfg)
     actions = _parse_actions(reply)
     auto = []
     if cfg.get("auto_defense"):
@@ -197,12 +253,6 @@ TRACK_PROMPT = (
 
 async def analyze_track(track: dict):
     cfg = await _load()
-    st = await status()
-    if not st["installed"]:
-        raise ValueError(f"Ollama indisponible sur {cfg['base_url']} — installez Ollama puis "
-                         f"`ollama pull {cfg['model']}` sur votre machine locale.")
-    if not st["model_present"]:
-        raise ValueError(f"Modèle « {cfg['model']} » absent. Lancez `ollama pull {cfg['model']}`.")
     payload = {k: track.get(k) for k in (
         "kind", "label", "source", "severity", "lat", "lon", "alt_ft", "speed_ms",
         "speed_kmh", "heading", "predicted", "trail_len", "age_s", "detail",
@@ -210,7 +260,7 @@ async def analyze_track(track: dict):
     msgs = [{"role": "system", "content": TRACK_PROMPT},
             {"role": "user", "content": "Analyse cette piste et classe la menace :\n"
              + json.dumps(payload, ensure_ascii=False, default=str)}]
-    reply = await _ollama_chat(msgs, cfg)
+    reply = await _llm_chat(msgs, cfg)
     return {"reply": _strip_json(reply), "raw": reply}
 
 

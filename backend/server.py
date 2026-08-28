@@ -581,15 +581,26 @@ async def decode_tools():
 
 @api.get("/decode/files")
 async def decode_files():
-    return {"files": grgsm_decode.list_inputs(),
-            "capture_dir": str(grgsm_decode.CAPTURE_DIR)}
+    local = grgsm_decode.list_inputs()
+    durable = await grgsm_decode.list_uploads()
+    names = {f["name"] for f in local}
+    merged = local + [d for d in durable if d["name"] not in names]
+    return {"files": merged, "capture_dir": str(grgsm_decode.CAPTURE_DIR)}
+
+
+_UPLOAD_BUFFERS: dict = {}
 
 
 @api.post("/decode/upload/chunk")
 async def decode_upload_chunk(file: UploadFile = File(...), upload_id: str = Form(...),
                               index: int = Form(...), total: int = Form(...),
                               filename: str = Form(...)):
-    """Chunked upload: large cfiles cannot go through the proxy in one request."""
+    """Chunked upload (large cfiles cannot pass the proxy in one request).
+
+    Chunks are assembled in memory (never persisted on the ephemeral pod) and the
+    completed file is stored durably in Emergent object storage; decoding pulls
+    it back to a local path on demand.
+    """
     try:
         name = grgsm_decode.safe_name(filename)
         uid = grgsm_decode.safe_name(upload_id)
@@ -597,34 +608,38 @@ async def decode_upload_chunk(file: UploadFile = File(...), upload_id: str = For
         raise HTTPException(400, str(e))
     if grgsm_decode.classify(name) == "unknown":
         raise HTTPException(400, "Extension non supportée (cfile / bursts / IQ brut)")
-    grgsm_decode.UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
-    part = grgsm_decode.UPLOAD_DIR / f"{uid}.part"
-    if int(index) == 0 and part.exists():
-        part.unlink()
-    chunk = await file.read()
-    with open(part, "ab") as f:
-        f.write(chunk)
-    done = int(index) >= int(total) - 1
-    if not done:
-        return {"received": part.stat().st_size, "index": index, "total": total, "done": False}
-    target = grgsm_decode.CAPTURE_DIR / name
-    grgsm_decode.CAPTURE_DIR.mkdir(parents=True, exist_ok=True)
-    part.replace(target)
-    return {"received": target.stat().st_size, "done": True, "filename": name,
-            "size": target.stat().st_size, "kind": grgsm_decode.classify(name)}
+    idx, tot = int(index), int(total)
+    buf = _UPLOAD_BUFFERS.get(uid)
+    if idx == 0 or buf is None:
+        buf = bytearray()
+        _UPLOAD_BUFFERS[uid] = buf
+    buf.extend(await file.read())
+    if idx < tot - 1:
+        return {"received": len(buf), "index": idx, "total": tot, "done": False}
+    data = bytes(buf)
+    _UPLOAD_BUFFERS.pop(uid, None)
+    try:
+        rec = await grgsm_decode.store_upload(name, data)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    return {"received": len(data), "done": True, "filename": rec["name"],
+            "size": rec["size"], "kind": rec["kind"], "stored": rec["stored"]}
 
 
 @api.delete("/decode/files/{name}")
 async def decode_delete_file(name: str):
+    removed = await grgsm_decode.delete_upload(name)
     try:
         path = grgsm_decode.resolve_input(name)
-    except ValueError as e:
-        raise HTTPException(404, str(e))
-    try:
         path.unlink()
+        removed = True
+    except ValueError:
+        pass
     except OSError as e:
         raise HTTPException(400, f"Suppression impossible : {e}")
-    return {"deleted": path.name}
+    if not removed:
+        raise HTTPException(404, "Fichier introuvable")
+    return {"deleted": grgsm_decode.safe_name(name)}
 
 
 @api.post("/sessions/{session_id}/decode/start")
@@ -1850,6 +1865,13 @@ async def resume_realtime_sync():
         await tmsi_mapper.load_config()
     except Exception as e:
         logger.warning("Chargement config mappeur TMSI impossible: %s", e)
+    try:
+        import object_storage
+        if object_storage.is_configured():
+            await asyncio.to_thread(object_storage.init_storage)
+            logger.info("Stockage objet initialisé")
+    except Exception as e:
+        logger.warning("Init stockage objet impossible: %s", e)
 
 
 @app.on_event("shutdown")
