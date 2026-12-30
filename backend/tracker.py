@@ -29,6 +29,8 @@ from db import db
 DEFAULT_CFG = {"horizon_s": 30.0, "fuse_radius_m": 60.0, "trail_len": 120,
                "track_ttl_s": 120.0}
 _EARTH = 111320.0
+HISTORY_TTL_S = 7 * 86400          # replay retention chosen by the operator (7 days)
+HISTORY_MAX_POINTS = 40000
 EMERGENCY_SQUAWK = {"7500": "détournement", "7600": "panne radio", "7700": "urgence générale"}
 _SEV_RANK = {"critical": 3, "high": 2, "warning": 1, "info": 0}
 
@@ -40,6 +42,13 @@ def _now():
 def _iso(ts):
     try:
         return datetime.fromtimestamp(ts, timezone.utc).isoformat() if ts else None
+    except Exception:
+        return None
+
+
+def _dt(ts):
+    try:
+        return datetime.fromtimestamp(ts, timezone.utc)
     except Exception:
         return None
 
@@ -169,6 +178,7 @@ class TrackManager:
         self._zone_state = {}
         self._pred_fired = set()
         self._gonio_fired = set()
+        self._hist_buf = []
         self._watch_task = None
         self._loaded = False
         self._last_refresh = None
@@ -187,6 +197,11 @@ class TrackManager:
                 self._locked = set(lk["value"])
             zs = await db.tracker_zones.find({}, {"_id": 0}).to_list(300)
             self._zones = {z["id"]: z for z in zs}
+        except Exception:
+            pass
+        try:
+            await db.tracker_history.create_index("at", expireAfterSeconds=HISTORY_TTL_S)
+            await db.tracker_history.create_index([("ts", 1)])
         except Exception:
             pass
         self._loaded = True
@@ -251,7 +266,86 @@ class TrackManager:
         if moved or aged:
             hist.append((ts, lat, lon))
             tr["kf"].update(ts, lat, lon)
+        self._record(tr, ts, lat, lon)
         return tr
+
+    # ---------------- replay history (real fixes only) ----------------
+    def _record(self, tr, ts, lat, lon):
+        """Queue a real fix for the replay timeline: on movement (>=5 m, >=5 s)
+        or as a 60 s heartbeat while the track is still reported."""
+        p = tr.get("persisted")
+        if p is not None and ts - p[0] < 60.0 and not (
+                ts - p[0] >= 5.0 and _haversine(p[1], p[2], lat, lon) >= 5.0):
+            return
+        at = _dt(ts)
+        if at is None:
+            return
+        tr["persisted"] = (ts, lat, lon)
+        self._hist_buf.append({"tid": tr["id"], "src": tr["source"], "kind": tr.get("kind"),
+                               "label": tr.get("label"), "sev": tr.get("severity", "info"),
+                               "lat": lat, "lon": lon, "ts": ts, "at": at})
+
+    async def _flush_history(self):
+        if not self._hist_buf:
+            return
+        docs, self._hist_buf = self._hist_buf, []
+        try:
+            await db.tracker_history.insert_many(docs, ordered=False)
+        except Exception:
+            pass
+
+    async def history(self, hours=24.0):
+        """Recorded real positions over the last `hours`, grouped per track and
+        down-sampled (last fix per time bucket) so long windows stay light."""
+        await self._load()
+        await self._flush_history()
+        hours = max(0.1, min(_f(hours) or 24.0, HISTORY_TTL_S / 3600.0))
+        end = _now()
+        start = end - hours * 3600.0
+        q = {"ts": {"$gte": start, "$lte": end}, "hidden": {"$ne": True}}
+        lo = await db.tracker_history.find_one(q, {"_id": 0, "ts": 1}, sort=[("ts", 1)])
+        hi = await db.tracker_history.find_one(q, {"_id": 0, "ts": 1}, sort=[("ts", -1)])
+        span = (hi["ts"] - lo["ts"]) if lo and hi else 0.0
+        bucket = max(5.0, span / 1500.0)
+        pipeline = [
+            {"$match": q},
+            {"$sort": {"ts": 1}},
+            {"$group": {"_id": {"tid": "$tid", "b": {"$floor": {"$divide": ["$ts", bucket]}}},
+                        "ts": {"$last": "$ts"}, "lat": {"$last": "$lat"},
+                        "lon": {"$last": "$lon"}, "src": {"$last": "$src"},
+                        "kind": {"$last": "$kind"}, "label": {"$last": "$label"},
+                        "sev": {"$last": "$sev"}}},
+            {"$sort": {"ts": -1}},
+            {"$limit": HISTORY_MAX_POINTS},
+        ]
+        rows = await db.tracker_history.aggregate(
+            pipeline, allowDiskUse=True).to_list(HISTORY_MAX_POINTS)
+        rows.reverse()
+        tracks = {}
+        for r in rows:
+            tid = r["_id"]["tid"]
+            t = tracks.get(tid)
+            if t is None:
+                t = tracks[tid] = {"id": tid, "points": []}
+            t.update({"source": r.get("src"), "kind": r.get("kind"),
+                      "label": r.get("label") or tid, "severity": r.get("sev") or "info"})
+            t["points"].append([round(r["ts"], 1), round(r["lat"], 6), round(r["lon"], 6)])
+        out = sorted(tracks.values(), key=lambda t: t["points"][0][0])
+        return {"hours": hours, "start": start, "end": end, "bucket_s": round(bucket, 1),
+                "tracks": out, "points": len(rows),
+                "first_ts": rows[0]["ts"] if rows else None,
+                "last_ts": rows[-1]["ts"] if rows else None,
+                "truncated": len(rows) >= HISTORY_MAX_POINTS,
+                "retention_days": HISTORY_TTL_S // 86400}
+
+    async def hide_history(self):
+        """Operator action: withdraw the recorded history from the replay (soft
+        delete — the documents expire on their own with the retention TTL)."""
+        await self._load()
+        self._hist_buf = []
+        res = await db.tracker_history.update_many(
+            {"hidden": {"$ne": True}}, {"$set": {"hidden": True}})
+        return {"hidden": res.modified_count}
 
     # ---------------- live source ingest ----------------
     async def refresh(self):
@@ -270,6 +364,7 @@ class TrackManager:
             await self._auto_goniometry(now)
             self._last_refresh = now
             snap = self._snapshot()
+        await self._flush_history()
         self._ensure_watcher()
         return snap
 
@@ -474,6 +569,13 @@ class TrackManager:
                 if z.get("type") == "circle" and speed > 0.3:
                     d = _haversine(tr["lat"], tr["lon"], z["lat"], z["lon"])
                     eta = round(max(0.0, (d - z["radius_m"]) / speed), 1)
+                elif z.get("type") == "polygon" and speed > 0.3:
+                    h = self._cfg["horizon_s"]
+                    for i in range(1, 31):
+                        p = tr["kf"].predict(h * i / 30.0)
+                        if _point_in_zone(p[0], p[1], z):
+                            eta = round(h * i / 30.0, 1)
+                            break
                 return {"zone_id": zid, "zone_name": z.get("name"), "eta_s": eta,
                         "pred_lat": round(pred[0], 6), "pred_lon": round(pred[1], 6)}
         return None
@@ -642,6 +744,7 @@ class TrackManager:
                     n += 1
             self._fuse()
             await self._geofence(_now())
+        await self._flush_history()
         return {"accepted": n, "tracks": len(self._tracks)}
 
     # ---------------- lock ----------------
@@ -685,7 +788,14 @@ class TrackManager:
             pts = body.get("points") or []
             if len(pts) < 3:
                 raise ValueError("zone polygone : au moins 3 points requis")
-            z["points"] = [[float(p[0]), float(p[1])] for p in pts]
+            if len(pts) > 500:
+                raise ValueError("zone polygone : 500 points maximum")
+            try:
+                z["points"] = [[float(p[0]), float(p[1])] for p in pts]
+            except (TypeError, ValueError, IndexError):
+                raise ValueError("zone polygone : points invalides ([lat, lon] attendus)")
+            if any(abs(p[0]) > 90 or abs(p[1]) > 180 for p in z["points"]):
+                raise ValueError("zone polygone : coordonnées hors limites")
         else:
             raise ValueError("type de zone invalide (circle | polygon)")
         self._zones[z["id"]] = z

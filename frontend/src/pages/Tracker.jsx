@@ -8,32 +8,19 @@ import { toast } from "sonner";
 import { api } from "@/lib/api";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import {
-  Crosshair, AirplaneTilt, Boat, IdentificationCard, WaveSine, Compass,
-  Target, Lock, LockKeyOpen, Brain, MapPinLine, Trash, Plus, Path, ShieldWarning,
-  StackSimple, CircleNotch,
+  Crosshair, Compass, Target, Lock, LockKeyOpen, Brain, MapPinLine, Trash, Path,
+  StackSimple, CircleNotch, ClockCounterClockwise, Broadcast,
 } from "@phosphor-icons/react";
+import { KIND, SOURCE, SEV_COLOR, SEV_LABEL, trackColor } from "@/components/tracker/meta";
+import { FreehandDraw } from "@/components/tracker/FreehandDraw";
+import { ZonePanel } from "@/components/tracker/ZonePanel";
+import { useReplay, replayAt, ReplayLayer, ReplayFit, ReplayBar } from "@/components/tracker/Replay";
 
-const KIND = {
-  aircraft: { label: "Aéronef", icon: AirplaneTilt, color: "#22D3EE" },
-  ship: { label: "Navire", icon: Boat, color: "#38BDF8" },
-  cellular: { label: "Cellulaire", icon: IdentificationCard, color: "#A78BFA" },
-  bts: { label: "Rogue BTS", icon: ShieldWarning, color: "#F97316" },
-  rf: { label: "Émetteur RF", icon: WaveSine, color: "#34D399" },
-};
-const SOURCE = {
-  adsb: "ADS-B", ais: "AIS", sigint: "SIGINT", rogue_bts: "Rogue BTS",
-  tmsi: "TMSI", kraken: "KrakenSDR", manual: "Manuel",
-};
-const SEV_COLOR = { critical: "#EF4444", high: "#F97316", warning: "#F59E0B", info: "#22D3EE" };
-const SEV_LABEL = { critical: "CRITIQUE", high: "ÉLEVÉ", warning: "MODÉRÉ", info: "INFO" };
+const NEW_ZONE = { shape: "circle", name: "", radius: 500, alertOn: "both", placing: false, center: null, drawing: false, poly: null };
+const PENDING_STYLE = { color: "#22D3EE", fillColor: "#22D3EE", fillOpacity: 0.08, weight: 1.5, dashArray: "3 5" };
 
-const fmtT = (ts) => (ts ? new Date(ts * 1000).toLocaleTimeString() : "—");
-const trackColor = (t, mode) =>
-  mode === "kind" ? (KIND[t.kind]?.color || "#94A3B8") : (SEV_COLOR[t.severity] || "#22D3EE");
-
-function AutoSize() {
+function AutoSize({ dep }) {
   const map = useMap();
   useEffect(() => {
     const inv = () => map.invalidateSize({ animate: false });
@@ -41,7 +28,7 @@ function AutoSize() {
     const t1 = setTimeout(inv, 600);
     window.addEventListener("resize", inv);
     return () => { clearTimeout(t0); clearTimeout(t1); window.removeEventListener("resize", inv); };
-  }, [map]);
+  }, [map, dep]);
   return null;
 }
 
@@ -72,35 +59,54 @@ function StatTile({ label, value, color, testid }) {
   );
 }
 
+const pill = (on) => `px-2 py-1 rounded-sm border flex items-center gap-1 transition-colors ${on
+  ? "border-primary text-primary" : "border-border text-muted-foreground hover:text-foreground"}`;
+
 export default function Tracker() {
   const qc = useQueryClient();
+  const [mode, setMode] = useState("live");          // live | replay
+  const [hours, setHours] = useState(24);
   const [colorMode, setColorMode] = useState("threat");
   const [kindFilter, setKindFilter] = useState("all");
   const [selectedId, setSelectedId] = useState(null);
   const [tab, setTab] = useState("tracks");        // tracks | zones
   const [aiResult, setAiResult] = useState(null);
-  // zone builder
-  const [zoneName, setZoneName] = useState("");
-  const [zoneRadius, setZoneRadius] = useState(500);
-  const [zoneAlertOn, setZoneAlertOn] = useState("both");
-  const [placing, setPlacing] = useState(false);
-  const [pendingCenter, setPendingCenter] = useState(null);
+  const [draft, setDraft] = useState(NEW_ZONE);
+  const patch = (p) => setDraft((d) => ({ ...d, ...p }));
+  const isReplay = mode === "replay";
 
   const { data } = useQuery({ queryKey: ["tracker-state"], queryFn: api.trackerState, refetchInterval: 3000 });
+  const histQ = useQuery({
+    queryKey: ["tracker-history", hours], queryFn: () => api.trackerHistory(hours),
+    enabled: isReplay, refetchOnWindowFocus: false,
+  });
+  const history = histQ.data;
+  const replay = useReplay(history, isReplay);
+
   const stats = data?.stats || { by_kind: {}, by_source: {}, by_severity: {}, total: 0, locked: 0, fused_groups: 0, predicting: 0 };
   const allTracks = data?.tracks || [];
   const zones = data?.zones || [];
   const events = data?.events || [];
   const fused = data?.fused || {};
 
-  const tracks = useMemo(
-    () => (kindFilter === "all" ? allTracks : allTracks.filter((t) => t.kind === kindFilter)),
-    [allTracks, kindFilter]
+  const staleS = Math.max(180, 3 * (history?.bucket_s || 5));
+  const replayTracks = useMemo(
+    () => (isReplay && history && replay.cursor != null ? replayAt(history.tracks, replay.cursor, staleS) : []),
+    [isReplay, history, replay.cursor, staleS]
   );
-  const selected = allTracks.find((t) => t.id === selectedId) || null;
+  const baseTracks = isReplay ? replayTracks : allTracks;
+  const tracks = useMemo(
+    () => (kindFilter === "all" ? baseTracks : baseTracks.filter((t) => t.kind === kindFilter)),
+    [baseTracks, kindFilter]
+  );
+  const kindCount = useMemo(
+    () => baseTracks.reduce((m, t) => { m[t.kind] = (m[t.kind] || 0) + 1; return m; }, {}),
+    [baseTracks]
+  );
+  const selected = isReplay ? null : (allTracks.find((t) => t.id === selectedId) || null);
   const bySev = stats.by_severity || {};
   const center = selected ? [selected.lat, selected.lon]
-    : (tracks[0] ? [tracks[0].lat, tracks[0].lon] : [48.8566, 2.3522]);
+    : (allTracks[0] ? [allTracks[0].lat, allTracks[0].lon] : [48.8566, 2.3522]);
 
   useEffect(() => { setAiResult(null); }, [selectedId]);
 
@@ -110,14 +116,14 @@ export default function Tracker() {
   });
   const analyzeMut = useMutation({
     mutationFn: (id) => api.trackerAnalyze(id),
-    onSuccess: (r) => setAiResult(r?.reply || "—"),
-    onError: (e) => toast.error(e?.response?.data?.detail || "Analyse IA indisponible (Ollama local requis)"),
+    onSuccess: (r) => setAiResult({ reply: r?.reply || "—", engine: r?.engine_used }),
+    onError: (e) => toast.error(e?.response?.data?.detail || "Analyse IA indisponible"),
   });
   const addZoneMut = useMutation({
     mutationFn: (body) => api.trackerAddZone(body),
     onSuccess: () => {
       toast.success("Zone créée");
-      setPendingCenter(null); setPlacing(false); setZoneName("");
+      patch({ center: null, placing: false, poly: null, drawing: false, name: "" });
       qc.invalidateQueries({ queryKey: ["tracker-state"] });
     },
     onError: (e) => toast.error(e?.response?.data?.detail || "Création de zone impossible"),
@@ -130,16 +136,37 @@ export default function Tracker() {
     mutationFn: () => api.trackerClear(),
     onSuccess: () => { setSelectedId(null); qc.invalidateQueries({ queryKey: ["tracker-state"] }); },
   });
+  const hideHistMut = useMutation({
+    mutationFn: () => api.trackerHideHistory(),
+    onSuccess: () => {
+      toast.success("Historique retiré du rejeu");
+      qc.invalidateQueries({ queryKey: ["tracker-history"] });
+    },
+    onError: (e) => toast.error(e?.response?.data?.detail || "Action impossible"),
+  });
 
   const createZone = () => {
-    if (!pendingCenter) { toast.error("Cliquez sur la carte pour placer le centre de la zone"); return; }
+    const base = { name: draft.name || "Zone", alert_on: draft.alertOn, severity: "warning" };
+    if (draft.shape === "polygon") {
+      if (!draft.poly) { toast.error("Dessinez d'abord le contour de la zone sur la carte"); return; }
+      addZoneMut.mutate({ ...base, type: "polygon", points: draft.poly });
+      return;
+    }
+    if (!draft.center) { toast.error("Cliquez sur la carte pour placer le centre de la zone"); return; }
     addZoneMut.mutate({
-      type: "circle", name: zoneName || "Zone", lat: pendingCenter.lat, lon: pendingCenter.lng,
-      radius_m: Number(zoneRadius) || 500, alert_on: zoneAlertOn, severity: "warning",
+      ...base, type: "circle", lat: draft.center.lat, lon: draft.center.lng,
+      radius_m: Number(draft.radius) || 500,
     });
   };
+  const onDrawn = (pts) => {
+    if (pts) patch({ poly: pts, drawing: false });
+    else toast.error("Tracé trop court — maintenez le bouton et tracez tout le contour de la zone");
+  };
+  const switchMode = (m) => { setMode(m); setSelectedId(null); };
 
   const critical = (bySev.critical || 0) + (bySev.high || 0);
+  const hint = draft.drawing ? "Maintenez le bouton et tracez le contour de la zone à main levée"
+    : draft.placing ? "Cliquez sur la carte pour placer le centre de la zone" : null;
 
   return (
     <div className="flex h-full min-h-0" data-testid="tracker-page">
@@ -148,22 +175,35 @@ export default function Tracker() {
         <div className="px-4 py-2.5 border-b border-border flex items-center gap-3 flex-wrap">
           <Target size={16} weight={critical ? "fill" : "regular"} className={critical ? "text-signal-alert" : "text-primary"} />
           <span className="text-sm font-semibold">Suivi tactique unifié</span>
-          <span data-testid="trk-live-badge"
-            className="text-[10px] mono px-1.5 py-0.5 rounded-sm border border-signal-active/40 text-signal-active flex items-center gap-1">
-            <span className="w-1.5 h-1.5 rounded-full bg-signal-active animate-pulse" /> LIVE
-          </span>
+          {isReplay ? (
+            <span data-testid="trk-replay-badge"
+              className="text-[10px] mono px-1.5 py-0.5 rounded-sm border border-signal-warning/40 text-signal-warning flex items-center gap-1">
+              <ClockCounterClockwise size={11} weight="fill" /> REJEU
+            </span>
+          ) : (
+            <span data-testid="trk-live-badge"
+              className="text-[10px] mono px-1.5 py-0.5 rounded-sm border border-signal-active/40 text-signal-active flex items-center gap-1">
+              <span className="w-1.5 h-1.5 rounded-full bg-signal-active animate-pulse" /> LIVE
+            </span>
+          )}
           {stats.fused_groups > 0 && (
             <span data-testid="trk-fused-badge"
               className="text-[10px] mono px-1.5 py-0.5 rounded-sm border border-primary/40 text-primary flex items-center gap-1">
               <StackSimple size={11} weight="fill" /> {stats.fused_groups} fusion(s)
             </span>
           )}
+          <div className="ml-auto flex items-center gap-1 text-[10px] mono" data-testid="trk-mode-toggle">
+            <button data-testid="mode-live" onClick={() => switchMode("live")} className={pill(!isReplay)}>
+              <Broadcast size={11} /> Direct
+            </button>
+            <button data-testid="mode-replay" onClick={() => switchMode("replay")} className={pill(isReplay)}>
+              <ClockCounterClockwise size={11} /> Rejeu
+            </button>
+          </div>
           {/* color mode toggle */}
-          <div className="ml-auto flex items-center gap-1 text-[10px] mono">
-            <button data-testid="color-mode-threat" onClick={() => setColorMode("threat")}
-              className={`px-2 py-1 rounded-sm border ${colorMode === "threat" ? "border-primary text-primary" : "border-border text-muted-foreground"}`}>Menace</button>
-            <button data-testid="color-mode-kind" onClick={() => setColorMode("kind")}
-              className={`px-2 py-1 rounded-sm border ${colorMode === "kind" ? "border-primary text-primary" : "border-border text-muted-foreground"}`}>Type</button>
+          <div className="flex items-center gap-1 text-[10px] mono">
+            <button data-testid="color-mode-threat" onClick={() => setColorMode("threat")} className={pill(colorMode === "threat")}>Menace</button>
+            <button data-testid="color-mode-kind" onClick={() => setColorMode("kind")} className={pill(colorMode === "kind")}>Type</button>
           </div>
         </div>
 
@@ -181,10 +221,10 @@ export default function Tracker() {
         <div className="px-4 py-1.5 border-b border-border flex items-center gap-1.5 flex-wrap" data-testid="trk-kind-filter">
           <button onClick={() => setKindFilter("all")} data-testid="kind-all"
             className={`text-[10px] mono px-2 py-0.5 rounded-sm border ${kindFilter === "all" ? "border-primary text-primary" : "border-border text-muted-foreground"}`}>
-            Tout ({allTracks.length})
+            Tout ({baseTracks.length})
           </button>
           {Object.entries(KIND).map(([k, m]) => {
-            const Ic = m.icon; const n = stats.by_kind?.[k] || 0;
+            const Ic = m.icon; const n = kindCount[k] || 0;
             return (
               <button key={k} onClick={() => setKindFilter(k)} data-testid={`kind-${k}`}
                 className={`text-[10px] mono px-2 py-0.5 rounded-sm border flex items-center gap-1 ${kindFilter === k ? "border-primary text-primary" : "border-border text-muted-foreground"}`}>
@@ -194,13 +234,14 @@ export default function Tracker() {
           })}
         </div>
 
-        <div className="flex-1 min-h-0 relative">
+        <div className="flex-1 min-h-0 relative" data-testid="trk-map">
           <MapContainer center={center} zoom={11} minZoom={3} maxZoom={19} className="h-full w-full" zoomControl={true}>
             <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
               attribution="&copy; OpenStreetMap" className="dark-tiles"
               maxZoom={19} maxNativeZoom={19} keepBuffer={4} />
-            <AutoSize />
-            <ClickCatcher active={placing} onPick={(ll) => setPendingCenter(ll)} />
+            <AutoSize dep={mode} />
+            <ClickCatcher active={draft.placing && draft.shape === "circle"} onPick={(ll) => patch({ center: ll })} />
+            <FreehandDraw active={draft.drawing && draft.shape === "polygon"} onDone={onDrawn} />
 
             {/* geofence zones */}
             {zones.map((z) => z.type === "circle" ? (
@@ -211,18 +252,27 @@ export default function Tracker() {
             ) : (
               <Polygon key={z.id} positions={z.points}
                 pathOptions={{ color: z.color || "#F59E0B", fillColor: z.color || "#F59E0B", fillOpacity: 0.06, weight: 1.5, dashArray: "5 5" }}>
-                <Popup><div className="mono text-xs"><b>Zone · {z.name}</b></div></Popup>
+                <Popup><div className="mono text-xs"><b>Zone · {z.name}</b><br />polygone {z.points?.length} sommets · alerte {z.alert_on}</div></Popup>
               </Polygon>
             ))}
 
             {/* pending zone preview */}
-            {pendingCenter && (
-              <Circle center={[pendingCenter.lat, pendingCenter.lng]} radius={Number(zoneRadius) || 500}
-                pathOptions={{ color: "#22D3EE", fillColor: "#22D3EE", fillOpacity: 0.08, weight: 1.5, dashArray: "3 5" }} />
+            {draft.shape === "circle" && draft.center && (
+              <Circle center={[draft.center.lat, draft.center.lng]} radius={Number(draft.radius) || 500} pathOptions={PENDING_STYLE} />
+            )}
+            {draft.shape === "polygon" && draft.poly && (
+              <Polygon positions={draft.poly} pathOptions={PENDING_STYLE} interactive={false} />
             )}
 
-            {/* tracks */}
-            {tracks.map((t) => {
+            {/* recorded tracks (replay) */}
+            {isReplay && <ReplayFit history={history} />}
+            {isReplay && (
+              <ReplayLayer tracks={tracks} colorOf={(t) => trackColor(t, colorMode)}
+                selectedId={selectedId} onSelect={setSelectedId} />
+            )}
+
+            {/* live tracks */}
+            {!isReplay && tracks.map((t) => {
               const col = trackColor(t, colorMode);
               const isSel = t.id === selectedId;
               return (
@@ -263,17 +313,18 @@ export default function Tracker() {
             })}
           </MapContainer>
 
-          {placing && (
-            <div className="absolute top-3 left-1/2 -translate-x-1/2 z-[500] bg-surface-elevated border border-primary/50 rounded-sm px-3 py-1.5 text-[11px] mono text-primary" data-testid="trk-placing-hint">
-              Cliquez sur la carte pour placer le centre de la zone
+          {hint && (
+            <div className="absolute top-3 left-1/2 -translate-x-1/2 z-[500] bg-surface-elevated border border-primary/50 rounded-sm px-3 py-1.5 text-[11px] mono text-primary pointer-events-none"
+              data-testid={draft.drawing ? "trk-drawing-hint" : "trk-placing-hint"}>
+              {hint}
             </div>
           )}
-          {stats.predicted_intrusions > 0 && (
-            <div className="absolute top-3 left-1/2 -translate-x-1/2 z-[500] bg-signal-alert/15 border border-signal-alert/60 rounded-sm px-3 py-1.5 text-[11px] mono text-signal-alert flex items-center gap-2 animate-pulse" data-testid="trk-pred-banner">
+          {!isReplay && stats.predicted_intrusions > 0 && (
+            <div className={`absolute ${hint ? "top-12" : "top-3"} left-1/2 -translate-x-1/2 z-[500] bg-signal-alert/15 border border-signal-alert/60 rounded-sm px-3 py-1.5 text-[11px] mono text-signal-alert flex items-center gap-2 animate-pulse`} data-testid="trk-pred-banner">
               <Target size={14} weight="fill" /> {stats.predicted_intrusions} intrusion(s) prédite(s) — piste verrouillée en approche de zone
             </div>
           )}
-          {tracks.length === 0 && (
+          {!isReplay && tracks.length === 0 && !hint && (
             <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
               <div className="text-center text-muted-foreground bg-surface/85 border border-border rounded-sm px-4 py-3" data-testid="trk-map-empty">
                 <MapPinLine size={26} className="mx-auto mb-2 opacity-50" />
@@ -283,6 +334,12 @@ export default function Tracker() {
             </div>
           )}
         </div>
+
+        {isReplay && (
+          <ReplayBar history={history} replay={replay} hours={hours} onHours={setHours}
+            loading={histQ.isFetching} onReload={() => histQ.refetch()}
+            onHide={() => hideHistMut.mutate()} hiding={hideHistMut.isPending} shown={tracks.length} />
+        )}
       </div>
 
       {/* ---- Right column ---- */}
@@ -302,7 +359,42 @@ export default function Tracker() {
           </button>
         </div>
 
-        {tab === "tracks" ? (
+        {tab === "zones" ? (
+          <ScrollArea className="flex-1">
+            <ZonePanel draft={draft} patch={patch} zones={zones} events={events}
+              onCreate={createZone} creating={addZoneMut.isPending} onDelete={(zid) => delZoneMut.mutate(zid)} />
+          </ScrollArea>
+        ) : isReplay ? (
+          <ScrollArea className="flex-1">
+            <div className="p-2 space-y-1" data-testid="trk-replay-list">
+              <div className="text-[10px] mono text-muted-foreground px-1 pb-1">Pistes présentes à l'instant rejoué</div>
+              {tracks.length === 0 ? (
+                <div className="text-[11px] text-muted-foreground text-center py-10 px-3 leading-snug" data-testid="trk-replay-list-empty">
+                  Aucune piste enregistrée à cet instant.
+                </div>
+              ) : tracks.map((t) => {
+                const Ic = KIND[t.kind]?.icon || Crosshair;
+                return (
+                  <button key={t.id} data-testid={`trk-replay-row-${t.id}`} onClick={() => setSelectedId(t.id)}
+                    className={`w-full text-left flex items-start gap-2 border rounded-sm px-2 py-1.5 transition-colors ${t.id === selectedId ? "border-primary bg-primary/10" : "border-border hover:bg-white/5"}`}>
+                    <Ic size={15} style={{ color: trackColor(t, colorMode) }} className="mt-0.5 shrink-0" />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2">
+                        <span className="text-[12px] font-medium truncate">{t.label}</span>
+                        <span className="text-[9px] mono ml-auto shrink-0" style={{ color: SEV_COLOR[t.severity] }}>{SEV_LABEL[t.severity]}</span>
+                      </div>
+                      <div className="text-[9px] mono text-muted-foreground flex items-center gap-2">
+                        <span>{SOURCE[t.source] || t.source}</span>
+                        {t.speed_kmh > 0 && <span>{t.speed_kmh} km/h</span>}
+                        <span className="ml-auto">{t.lat.toFixed(4)}, {t.lon.toFixed(4)}</span>
+                      </div>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </ScrollArea>
+        ) : (
           <ScrollArea className="flex-1">
             {/* selected detail sheet */}
             {selected && (
@@ -355,7 +447,8 @@ export default function Tracker() {
                 </div>
                 {aiResult && (
                   <div className="text-[11px] text-foreground/90 leading-snug border border-primary/30 bg-primary/5 rounded-sm p-2 whitespace-pre-wrap" data-testid="trk-ai-result">
-                    {aiResult}
+                    {aiResult.reply}
+                    {aiResult.engine && <div className="mt-1.5 text-[9px] mono text-muted-foreground" data-testid="trk-ai-engine">via {aiResult.engine}</div>}
                   </div>
                 )}
               </div>
@@ -394,82 +487,6 @@ export default function Tracker() {
                   </button>
                 );
               })}
-            </div>
-          </ScrollArea>
-        ) : (
-          <ScrollArea className="flex-1">
-            <div className="p-3 space-y-3">
-              {/* zone builder */}
-              <div className="border border-border rounded-sm p-3 space-y-2" data-testid="trk-zone-builder">
-                <div className="text-[10px] uppercase tracking-widest mono text-muted-foreground">Nouvelle zone d'alerte</div>
-                <Input data-testid="zone-name-input" placeholder="Nom de la zone" value={zoneName}
-                  onChange={(e) => setZoneName(e.target.value)} className="h-8 text-xs" />
-                <div className="flex items-center gap-2">
-                  <label className="text-[10px] mono text-muted-foreground w-14">Rayon m</label>
-                  <Input data-testid="zone-radius-input" type="number" value={zoneRadius}
-                    onChange={(e) => setZoneRadius(e.target.value)} className="h-8 text-xs" />
-                </div>
-                <div className="flex items-center gap-1.5">
-                  <span className="text-[10px] mono text-muted-foreground w-14">Alerte</span>
-                  {["enter", "exit", "both"].map((a) => (
-                    <button key={a} data-testid={`zone-alert-${a}`} onClick={() => setZoneAlertOn(a)}
-                      className={`text-[10px] mono px-2 py-0.5 rounded-sm border ${zoneAlertOn === a ? "border-primary text-primary" : "border-border text-muted-foreground"}`}>
-                      {a === "enter" ? "Entrée" : a === "exit" ? "Sortie" : "Les deux"}
-                    </button>
-                  ))}
-                </div>
-                <div className="flex items-center gap-1.5">
-                  <Button size="sm" variant={placing ? "default" : "secondary"} data-testid="zone-place-btn"
-                    onClick={() => setPlacing((p) => !p)} className="h-7 text-[11px] flex-1">
-                    <MapPinLine size={13} className="mr-1" /> {placing ? "Cliquez la carte…" : pendingCenter ? "Recentrer" : "Placer le centre"}
-                  </Button>
-                  <Button size="sm" data-testid="zone-create-btn" onClick={createZone}
-                    disabled={addZoneMut.isPending || !pendingCenter} className="h-7 text-[11px] flex-1">
-                    <Plus size={13} className="mr-1" /> Créer
-                  </Button>
-                </div>
-                {pendingCenter && (
-                  <div className="text-[10px] mono text-primary">Centre : {pendingCenter.lat.toFixed(5)}, {pendingCenter.lng.toFixed(5)}</div>
-                )}
-              </div>
-
-              {/* zone list */}
-              <div className="space-y-1" data-testid="trk-zone-list">
-                {zones.length === 0 ? (
-                  <div className="text-[11px] text-muted-foreground text-center py-6">Aucune zone définie.</div>
-                ) : zones.map((z) => (
-                  <div key={z.id} className="flex items-center gap-2 border border-border rounded-sm px-2 py-1.5" data-testid={`zone-item-${z.id}`}>
-                    <Path size={14} style={{ color: z.color || "#F59E0B" }} className="shrink-0" />
-                    <div className="min-w-0 flex-1">
-                      <div className="text-[12px] truncate">{z.name}</div>
-                      <div className="text-[9px] mono text-muted-foreground">
-                        {z.type === "circle" ? `cercle · ${Math.round(z.radius_m)} m` : `polygone · ${z.points?.length} pts`} · alerte {z.alert_on}
-                      </div>
-                    </div>
-                    <button data-testid={`zone-del-${z.id}`} onClick={() => delZoneMut.mutate(z.id)}
-                      className="text-muted-foreground hover:text-signal-alert shrink-0"><Trash size={13} /></button>
-                  </div>
-                ))}
-              </div>
-
-              {/* zone events */}
-              <div>
-                <div className="text-[10px] uppercase tracking-widest mono text-muted-foreground mb-1">Événements de zone</div>
-                <div className="space-y-1" data-testid="trk-zone-events">
-                  {events.length === 0 ? (
-                    <div className="text-[11px] text-muted-foreground text-center py-4">Aucun franchissement de zone.</div>
-                  ) : events.map((e, i) => (
-                    <div key={i} className="flex items-start gap-2 border rounded-sm px-2 py-1.5"
-                      style={{ borderColor: (SEV_COLOR[e.severity] || "#71717A") + "55", background: (SEV_COLOR[e.severity] || "#71717A") + "0d" }}>
-                      <Target size={13} style={{ color: SEV_COLOR[e.severity] || "#71717A" }} className="mt-0.5 shrink-0" />
-                      <div className="min-w-0 flex-1">
-                        <div className="text-[11px] text-foreground/90 leading-snug break-words">{e.message}</div>
-                        <div className="text-[9px] mono text-muted-foreground">{fmtT(e.ts)}</div>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
             </div>
           </ScrollArea>
         )}

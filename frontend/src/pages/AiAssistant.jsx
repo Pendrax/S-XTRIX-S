@@ -7,10 +7,18 @@ import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { EmptyState } from "@/components/EmptyState";
 import { Brain, PaperPlaneRight, Sparkle, ShieldCheck, Gear, Cpu, WarningCircle, Lightning, CheckCircle, XCircle, Crosshair } from "@phosphor-icons/react";
 import { toast } from "sonner";
+
+const ENGINES = [
+  { id: "auto", label: "Auto", hint: "Ollama local s'il tourne, sinon le modèle cloud choisi" },
+  { id: "local", label: "Local", hint: "Toujours Ollama local — aucune donnée ne sort de la machine" },
+  { id: "cloud", label: "Cloud", hint: "Toujours le modèle cloud choisi" },
+];
+const engineName = (s) => (s?.provider === "ollama" ? `Ollama · ${s.model}`
+  : s?.provider === "emergent" ? `Cloud · ${s.cloud_label}` : "IA hors ligne");
 
 const SEV = { critical: "text-signal-alert border-signal-alert/40 bg-signal-alert/10", warning: "text-signal-warning border-signal-warning/40 bg-signal-warning/10", info: "text-signal-active border-signal-active/40 bg-signal-active/10" };
 
@@ -69,12 +77,21 @@ export default function AiAssistant() {
 
   const chatM = useMutation({
     mutationFn: (text) => api.aiChat({ session_id: activeId, message: text, history: messages.filter((m) => m.role !== "system").slice(-8) }),
-    onSuccess: (r) => { setMessages((m) => [...m, { role: "assistant", content: r.reply, actions: r.actions || [] }]); pushAuto(r.auto_executed); },
+    onSuccess: (r) => { setMessages((m) => [...m, { role: "assistant", content: r.reply, actions: r.actions || [], engine: r.engine_used }]); pushAuto(r.auto_executed); },
     onError: (e) => { setMessages((m) => [...m, { role: "assistant", content: "", error: e?.response?.data?.detail || "Erreur IA" }]); },
+  });
+  const engineM = useMutation({
+    mutationFn: (patch) => api.aiConfig(patch),
+    onSuccess: (r) => {
+      qc.setQueryData(["ai-status"], r);
+      if (r.ready) toast.success(`Moteur IA : ${engineName(r)}`);
+      else toast.warning("Aucun moteur IA disponible avec ce réglage");
+    },
+    onError: (e) => toast.error(e?.response?.data?.detail || "Changement de moteur impossible"),
   });
   const analyzeM = useMutation({
     mutationFn: () => api.aiAnalyze({ session_id: activeId }),
-    onSuccess: (r) => { setMessages((m) => [...m, { role: "user", content: "Analyse la session en cours." }, { role: "assistant", content: r.reply, actions: r.actions || [] }]); pushAuto(r.auto_executed); },
+    onSuccess: (r) => { setMessages((m) => [...m, { role: "user", content: "Analyse la session en cours." }, { role: "assistant", content: r.reply, actions: r.actions || [], engine: r.engine_used }]); pushAuto(r.auto_executed); },
     onError: (e) => toast.error(e?.response?.data?.detail || "Analyse impossible"),
   });
   const saveCfgM = useMutation({
@@ -100,12 +117,12 @@ export default function AiAssistant() {
     chatM.mutate(text);
   };
 
-  const installed = !!st?.installed;
-  const modelPresent = !!st?.model_present;
   const ready = !!st?.ready;
   const provider = st?.provider;
-  const engineLabel = provider === "ollama" ? `Ollama · ${st?.model}`
-    : provider === "emergent" ? "Cloud · Claude Sonnet 4.6" : "IA hors ligne";
+  const engine = st?.engine || "auto";
+  const engineLabel = engineName(st);
+  const cloudModels = st?.cloud_models || [];
+  const families = [...new Set(cloudModels.map((m) => m.family))];
   const busy = chatM.isPending || analyzeM.isPending;
 
   return (
@@ -119,6 +136,30 @@ export default function AiAssistant() {
           : "border-border text-muted-foreground"}`}>
           <Cpu size={11} /> {engineLabel}
         </span>
+        <div className="flex items-center gap-1 text-[10px] mono" data-testid="ai-engine-toggle">
+          {ENGINES.map((e) => (
+            <button key={e.id} data-testid={`ai-engine-${e.id}`} title={e.hint} disabled={engineM.isPending}
+              onClick={() => engineM.mutate({ engine: e.id })}
+              className={`px-2 py-1 rounded-sm border transition-colors ${engine === e.id ? "border-primary text-primary" : "border-border text-muted-foreground hover:text-foreground"}`}>
+              {e.label}
+            </button>
+          ))}
+        </div>
+        <Select value={st?.cloud_model || ""} onValueChange={(v) => engineM.mutate({ cloud_model: v })}
+          disabled={!st?.cloud_available || engineM.isPending}>
+          <SelectTrigger data-testid="ai-cloud-model" title="Modèle cloud utilisé par l'assistant"
+            className="h-7 w-44 rounded-sm text-[11px] mono bg-surface border-border"><SelectValue placeholder="Modèle cloud" /></SelectTrigger>
+          <SelectContent className="bg-surface-elevated border-border">
+            {families.map((f) => (
+              <SelectGroup key={f}>
+                <SelectLabel className="text-[9px] uppercase tracking-wider text-muted-foreground">{f}</SelectLabel>
+                {cloudModels.filter((m) => m.family === f).map((m) => (
+                  <SelectItem key={m.id} value={m.id} data-testid={`ai-cloud-model-${m.id}`} className="text-xs mono">{m.label}</SelectItem>
+                ))}
+              </SelectGroup>
+            ))}
+          </SelectContent>
+        </Select>
         {autoDef && <span className="text-[10px] mono px-1.5 py-0.5 rounded-sm border border-signal-alert/40 text-signal-alert flex items-center gap-1"><Lightning size={11} weight="fill" /> Défense auto</span>}
         <div className="ml-auto flex items-center gap-2">
           <Button data-testid="ai-goniometry" size="sm" variant="outline" onClick={() => gonioM.mutate()} disabled={gonioM.isPending}
@@ -160,7 +201,7 @@ export default function AiAssistant() {
             </div>
             <Button data-testid="ai-save-config" size="sm" onClick={() => saveCfgM.mutate()} disabled={saveCfgM.isPending} className="h-9 rounded-sm">Enregistrer</Button>
           </div>
-          <p className="text-[10px] text-muted-foreground">Repli automatique : si Ollama tourne sur votre machine, l'IA reste 100% locale (aucune donnée ne sort) ; sinon elle bascule sur le cloud sécurisé (Claude Sonnet 4.6) pour rester fonctionnelle en 24/7. Pour le mode local : installez Ollama puis <span className="mono">ollama pull {model || "mistral"}</span>.</p>
+          <p className="text-[10px] text-muted-foreground">Moteur <span className="mono">Auto</span> : si Ollama tourne sur votre machine, l'IA reste 100% locale (aucune donnée ne sort) ; sinon elle bascule sur le modèle cloud choisi ({st?.cloud_label || "—"}). <span className="mono">Local</span> force Ollama, <span className="mono">Cloud</span> force le modèle cloud. Pour le mode local : installez Ollama puis <span className="mono">ollama pull {model || "mistral"}</span>.</p>
         </div>
       )}
 
@@ -172,13 +213,15 @@ export default function AiAssistant() {
               ready ? (
                 <div className="max-w-md mx-auto text-center pt-12 text-muted-foreground">
                   <Brain size={30} weight="duotone" className="mx-auto mb-3 text-primary/60" />
-                  <p className="text-sm text-foreground mb-1">Assistant analyste prêt ({provider === "ollama" ? "Ollama local" : "Cloud · Claude Sonnet 4.6"})</p>
+                  <p className="text-sm text-foreground mb-1" data-testid="ai-ready">Assistant analyste prêt ({provider === "ollama" ? "Ollama local" : engineLabel})</p>
                   <p className="text-[11px]">Posez une question sur la session, ou cliquez « Analyser la session » pour un diagnostic des menaces et des actions défensives.</p>
                 </div>
               ) : (
                 <EmptyState testid="ai-unavailable" icon={Cpu} code="IA HORS LIGNE"
                   title="Assistant IA indisponible"
-                  description={`Aucun moteur IA disponible : ni Ollama local, ni clé LLM cloud. Installez Ollama et « ollama pull ${st?.model || "mistral"} », ou configurez la clé cloud EMERGENT_LLM_KEY côté serveur.`}
+                  description={engine === "local"
+                    ? `Moteur réglé sur « Local » mais Ollama est injoignable. Lancez Ollama et « ollama pull ${st?.model || "mistral"} », ou repassez le moteur sur Auto / Cloud.`
+                    : `Aucun moteur IA disponible : ni Ollama local, ni clé LLM cloud. Installez Ollama et « ollama pull ${st?.model || "mistral"} », ou configurez la clé cloud EMERGENT_LLM_KEY côté serveur.`}
                   action={<span className="mono text-[11px] text-muted-foreground">{st?.base_url}</span>} />
               )
             )}
@@ -234,6 +277,7 @@ function MessageBubble({ m, onRun, running, results }) {
         ) : (
           <div className="text-sm text-foreground/90 whitespace-pre-wrap leading-relaxed">{m.content}</div>
         )}
+        {m.engine && <div className="text-[9px] mono text-muted-foreground" data-testid="ai-msg-engine">via {m.engine}</div>}
         {m.actions?.length > 0 && (
           <div className="space-y-1.5 mt-1">
             <div className="text-[10px] uppercase tracking-wider text-muted-foreground">Actions défensives proposées</div>
@@ -251,7 +295,8 @@ function ContextPanel({ st }) {
       <div className="h-10 flex items-center px-4 border-b border-border text-[10px] mono tracking-widest uppercase text-muted-foreground">Contexte & moteur</div>
       <ScrollArea className="flex-1">
         <div className="p-3 space-y-2">
-          <Chip label="Moteur" value={st?.provider === "ollama" ? "Ollama (local)" : st?.provider === "emergent" ? "Cloud · Claude Sonnet 4.6" : "hors ligne"} ok={st?.ready} />
+          <Chip label="Moteur" value={st?.provider === "ollama" ? "Ollama (local)" : st?.provider === "emergent" ? `Cloud · ${st?.cloud_label}` : "hors ligne"} ok={st?.ready} />
+          <Chip label="Réglage" value={{ auto: "Auto · local, sinon cloud", local: "Local forcé (Ollama)", cloud: "Cloud forcé" }[st?.engine || "auto"]} />
           <Chip label="Modèle" value={st?.provider === "emergent" ? st?.cloud_model : st?.model} ok={st?.ready} />
           <Chip label="Endpoint" value={st?.provider === "emergent" ? "Emergent LLM (cloud)" : st?.base_url} />
           <Chip label="Ollama local" value={st?.installed ? ((st?.models || []).join(", ") || "aucun modèle") : "hors ligne"} ok={st?.installed} />

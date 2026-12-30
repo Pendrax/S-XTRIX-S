@@ -1403,6 +1403,18 @@ async def tracker_clear():
     return await tracker.tracker.clear()
 
 
+@api.get("/tracker/history")
+async def tracker_history(hours: float = 24.0):
+    import tracker
+    return await tracker.tracker.history(hours)
+
+
+@api.delete("/tracker/history")
+async def tracker_hide_history():
+    import tracker
+    return await tracker.tracker.hide_history()
+
+
 
 # ---------------- TMSI tools: EAP-SIM/AKA decoder + MSISDN→TMSI mapper ----------------
 @api.post("/tmsi/decode")

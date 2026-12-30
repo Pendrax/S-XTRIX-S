@@ -22,9 +22,34 @@ from db import db
 
 load_dotenv()
 
-DEFAULT = {"base_url": "http://localhost:11434", "model": "mistral", "auto_defense": False}
-CLOUD_MODEL = "claude-sonnet-4-6"
-CLOUD_PROVIDER = "anthropic"
+DEFAULT = {"base_url": "http://localhost:11434", "model": "mistral", "auto_defense": False,
+           "engine": "auto", "cloud_model": "claude-sonnet-4-6"}
+ENGINES = ("auto", "local", "cloud")
+CLOUD_MODELS = [
+    {"id": "claude-sonnet-4-6", "provider": "anthropic", "family": "Claude", "label": "Claude Sonnet 4.6"},
+    {"id": "claude-sonnet-5-5", "provider": "anthropic", "family": "Claude", "label": "Claude Sonnet 5.5"},
+    {"id": "claude-haiku-5-5", "provider": "anthropic", "family": "Claude", "label": "Claude Haiku 5.5"},
+    {"id": "gpt-6-sol", "provider": "openai", "family": "GPT", "label": "GPT-6 Sol"},
+    {"id": "gpt-6-luna", "provider": "openai", "family": "GPT", "label": "GPT-6 Luna"},
+    {"id": "gpt-5.5", "provider": "openai", "family": "GPT", "label": "GPT-5.5"},
+    {"id": "gpt-5.4-mini", "provider": "openai", "family": "GPT", "label": "GPT-5.4 mini"},
+    {"id": "gemini-4-argon", "provider": "gemini", "family": "Gemini", "label": "Gemini 4 Argon"},
+    {"id": "gemini-3.8-flash", "provider": "gemini", "family": "Gemini", "label": "Gemini 3.8 Flash"},
+    {"id": "gemini-2.5-pro", "provider": "gemini", "family": "Gemini", "label": "Gemini 2.5 Pro"},
+]
+_CLOUD_BY_ID = {m["id"]: m for m in CLOUD_MODELS}
+
+
+def _cloud(cfg):
+    return _CLOUD_BY_ID.get(cfg.get("cloud_model")) or CLOUD_MODELS[0]
+
+
+def _pick(engine, ollama_ready, cloud):
+    if engine != "cloud" and ollama_ready:
+        return "ollama"
+    if engine != "local" and cloud:
+        return "emergent"
+    return None
 
 SAFE_AUTO = {"enable_station", "send_webhook_alert", "flag_cell_rogue", "start_goniometry"}
 KNOWN_ACTIONS = SAFE_AUTO | {"start_sdcch_capture", "generate_report"}
@@ -70,6 +95,14 @@ async def set_config(payload: dict):
         cfg["model"] = str(payload["model"]).strip()
     if "auto_defense" in payload:
         cfg["auto_defense"] = bool(payload["auto_defense"])
+    if payload.get("engine") is not None:
+        if payload["engine"] not in ENGINES:
+            raise ValueError("moteur invalide (auto | local | cloud)")
+        cfg["engine"] = payload["engine"]
+    if payload.get("cloud_model") is not None:
+        if payload["cloud_model"] not in _CLOUD_BY_ID:
+            raise ValueError("modèle cloud inconnu")
+        cfg["cloud_model"] = payload["cloud_model"]
     await db.settings.update_one({"key": "ai_config"},
                                  {"$set": {"key": "ai_config", "value": cfg}}, upsert=True)
     return await status()
@@ -87,10 +120,14 @@ async def status():
         err = str(e)[:160]
     cloud = bool(os.environ.get("EMERGENT_LLM_KEY"))
     ollama_ready = installed and (cfg["model"] in models)
-    provider = "ollama" if ollama_ready else ("emergent" if cloud else None)
+    engine = cfg.get("engine") if cfg.get("engine") in ENGINES else "auto"
+    provider = _pick(engine, ollama_ready, cloud)
+    cm = _cloud(cfg)
     return {**cfg, "installed": installed, "models": models,
             "model_present": cfg["model"] in models, "error": err,
-            "cloud_available": cloud, "cloud_model": CLOUD_MODEL,
+            "engine": engine, "cloud_available": cloud, "cloud_model": cm["id"],
+            "cloud_label": cm["label"], "cloud_provider": cm["provider"],
+            "cloud_models": CLOUD_MODELS,
             "provider": provider, "ready": bool(provider)}
 
 
@@ -179,8 +216,8 @@ async def _ollama_reachable(cfg):
         return False
 
 
-async def _emergent_chat(messages):
-    """Cloud fallback via the Emergent universal LLM key (Claude Sonnet 4.6)."""
+async def _emergent_chat(messages, cfg):
+    """Cloud engine via the Emergent universal LLM key (operator-selected model)."""
     key = os.environ.get("EMERGENT_LLM_KEY")
     if not key:
         raise ValueError("EMERGENT_LLM_KEY absente")
@@ -202,18 +239,39 @@ async def _emergent_chat(messages):
             parts.append(f"{who}: {m['content']}")
         parts.append(f"Utilisateur: {convo[-1]['content']}")
         user_text = "Historique de la conversation :\n" + "\n".join(parts)
+    cm = _cloud(cfg)
     chat = LlmChat(api_key=key, session_id=f"xtrix-{uuid.uuid4().hex[:8]}",
-                   system_message=system).with_model(CLOUD_PROVIDER, CLOUD_MODEL)
-    return await chat.send_message(UserMessage(text=user_text))
+                   system_message=system).with_model(cm["provider"], cm["id"])
+    try:
+        return await chat.send_message(UserMessage(text=user_text))
+    except Exception as e:
+        txt = str(e)
+        if "budget" in txt.lower() or "402" in txt:
+            raise ValueError("Solde de la clé universelle épuisé — rechargez-la dans Emergent "
+                             "(Profil → Universal Key → Add Balance).")
+        raise ValueError(f"Modèle cloud {cm['label']} : {txt[:200]}")
 
 
 async def _llm_chat(messages, cfg):
-    """Prefer local Ollama when reachable; otherwise fall back to the Emergent
-    cloud LLM key so the AI stays fully functional in the deployed app."""
-    if await _ollama_reachable(cfg):
-        return await _ollama_chat(messages, cfg)
-    if os.environ.get("EMERGENT_LLM_KEY"):
-        return await _emergent_chat(messages)
+    """Route to the engine chosen by the operator and return (reply, engine label).
+
+    auto  : local Ollama when reachable, otherwise the selected cloud model.
+    local : Ollama only (nothing leaves the machine).
+    cloud : always the selected cloud model.
+    """
+    engine = cfg.get("engine") if cfg.get("engine") in ENGINES else "auto"
+    local_ok = engine != "cloud" and await _ollama_reachable(cfg)
+    provider = _pick(engine, local_ok, bool(os.environ.get("EMERGENT_LLM_KEY")))
+    if provider == "ollama":
+        return await _ollama_chat(messages, cfg), f"Ollama · {cfg['model']}"
+    if provider == "emergent":
+        return await _emergent_chat(messages, cfg), _cloud(cfg)["label"]
+    if engine == "local":
+        raise ValueError(
+            f"Mode Local : Ollama injoignable ({cfg['base_url']}) ou modèle « {cfg['model']} » "
+            f"absent. Lancez Ollama (`ollama pull {cfg['model']}`) ou passez le moteur sur Auto / Cloud.")
+    if engine == "cloud":
+        raise ValueError("Mode Cloud : clé LLM cloud absente côté serveur (EMERGENT_LLM_KEY).")
     raise ValueError(
         f"IA indisponible : ni Ollama local ({cfg['base_url']}) ni clé LLM cloud. "
         f"Installez Ollama (`ollama pull {cfg['model']}`) ou configurez EMERGENT_LLM_KEY.")
@@ -228,7 +286,7 @@ async def chat(session_id, message, history=None):
         if h.get("role") in ("user", "assistant") and h.get("content"):
             msgs.append({"role": h["role"], "content": h["content"]})
     msgs.append({"role": "user", "content": message})
-    reply = await _llm_chat(msgs, cfg)
+    reply, used = await _llm_chat(msgs, cfg)
     actions = _parse_actions(reply)
     auto = []
     if cfg.get("auto_defense"):
@@ -236,7 +294,7 @@ async def chat(session_id, message, history=None):
             if a["action_type"] in SAFE_AUTO:
                 auto.append(await execute_action(a, session_id))
     return {"reply": _strip_json(reply), "raw": reply, "actions": actions,
-            "auto_executed": auto, "context": ctx}
+            "auto_executed": auto, "context": ctx, "engine_used": used}
 
 
 TRACK_PROMPT = (
@@ -260,8 +318,8 @@ async def analyze_track(track: dict):
     msgs = [{"role": "system", "content": TRACK_PROMPT},
             {"role": "user", "content": "Analyse cette piste et classe la menace :\n"
              + json.dumps(payload, ensure_ascii=False, default=str)}]
-    reply = await _llm_chat(msgs, cfg)
-    return {"reply": _strip_json(reply), "raw": reply}
+    reply, used = await _llm_chat(msgs, cfg)
+    return {"reply": _strip_json(reply), "raw": reply, "engine_used": used}
 
 
 async def analyze(session_id):

@@ -243,4 +243,6 @@ export const api = {
   trackerDelZone: (zid) => client.delete(`/tracker/zones/${encodeURIComponent(zid)}`).then((r) => r.data),
   trackerAnalyze: (track_id) => client.post("/tracker/analyze", { track_id }).then((r) => r.data),
   trackerClear: () => client.delete("/tracker/tracks").then((r) => r.data),
+  trackerHistory: (hours = 24) => client.get("/tracker/history", { params: { hours } }).then((r) => r.data),
+  trackerHideHistory: () => client.delete("/tracker/history").then((r) => r.data),
 };
