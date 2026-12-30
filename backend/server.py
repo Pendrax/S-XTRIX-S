@@ -5,7 +5,7 @@ import socket
 import shutil
 import asyncio
 import logging
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import List, Optional
 
 from fastapi import FastAPI, APIRouter, HTTPException, UploadFile, File, Body, Form, Request
@@ -588,18 +588,15 @@ async def decode_files():
     return {"files": merged, "capture_dir": str(grgsm_decode.CAPTURE_DIR)}
 
 
-_UPLOAD_BUFFERS: dict = {}
-
-
 @api.post("/decode/upload/chunk")
 async def decode_upload_chunk(file: UploadFile = File(...), upload_id: str = Form(...),
                               index: int = Form(...), total: int = Form(...),
                               filename: str = Form(...)):
     """Chunked upload (large cfiles cannot pass the proxy in one request).
 
-    Chunks are assembled in memory (never persisted on the ephemeral pod) and the
-    completed file is stored durably in Emergent object storage; decoding pulls
-    it back to a local path on demand.
+    Chunks are staged in MongoDB (shared by every replica, never on the ephemeral
+    pod) and the completed file is stored durably in Emergent object storage;
+    decoding pulls it back to a local path on demand.
     """
     try:
         name = grgsm_decode.safe_name(filename)
@@ -609,15 +606,20 @@ async def decode_upload_chunk(file: UploadFile = File(...), upload_id: str = For
     if grgsm_decode.classify(name) == "unknown":
         raise HTTPException(400, "Extension non supportée (cfile / bursts / IQ brut)")
     idx, tot = int(index), int(total)
-    buf = _UPLOAD_BUFFERS.get(uid)
-    if idx == 0 or buf is None:
-        buf = bytearray()
-        _UPLOAD_BUFFERS[uid] = buf
-    buf.extend(await file.read())
+    chunk = await file.read()
+    await db.decode_upload_chunks.update_one(
+        {"upload_id": uid, "index": idx},
+        {"$set": {"upload_id": uid, "index": idx, "data": chunk,
+                  "created_at": datetime.now(timezone.utc)}}, upsert=True)
     if idx < tot - 1:
-        return {"received": len(buf), "index": idx, "total": tot, "done": False}
-    data = bytes(buf)
-    _UPLOAD_BUFFERS.pop(uid, None)
+        return {"received": len(chunk), "index": idx, "total": tot, "done": False}
+    parts = await db.decode_upload_chunks.find(
+        {"upload_id": uid, "index": {"$lt": tot}}, {"_id": 0, "data": 1}).sort("index", 1).to_list(tot)
+    if len(parts) != tot:
+        raise HTTPException(400, "Téléversement incomplet — recommencez l'envoi du fichier")
+    data = b"".join(p["data"] for p in parts)
+    await db.decode_upload_chunks.update_many(
+        {"upload_id": uid}, {"$set": {"data": b"", "assembled": True}})
     try:
         rec = await grgsm_decode.store_upload(name, data)
     except ValueError as e:
@@ -1872,6 +1874,10 @@ async def resume_realtime_sync():
             logger.info("Stockage objet initialisé")
     except Exception as e:
         logger.warning("Init stockage objet impossible: %s", e)
+    try:
+        await db.decode_upload_chunks.create_index("created_at", expireAfterSeconds=86400)
+    except Exception as e:
+        logger.warning("Index chunks d'upload impossible: %s", e)
 
 
 @app.on_event("shutdown")

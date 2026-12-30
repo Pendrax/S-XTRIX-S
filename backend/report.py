@@ -49,8 +49,8 @@ async def gather(session_id: str) -> dict:
                                   {"_id": 0}).sort("timestamp", -1).to_list(6000)
     ciphers = await db.cipher_events.find({"session_id": session_id},
                                           {"_id": 0}).sort("ts", 1).to_list(10000)
-    points = await db.measurement_points.find({"session_id": session_id},
-                                               {"_id": 0}).to_list(1000)
+    points = await db.points.find({"session_id": session_id},
+                                  {"_id": 0}).to_list(1000)
     cur, seq, downgraded = {}, {}, set()
     for ev in ciphers:
         cur[ev["key"]] = ev["ciphering"]
